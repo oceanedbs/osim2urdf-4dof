@@ -8,7 +8,7 @@ version = "0.1.0.dev0"
 description = "Convert a scaled OpenSim model into a reduced, subject-specific 4-DoF URDF"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["numpy", "lxml"]
+dependencies = ["numpy", "lxml", "pyyaml"]
 
 [project.optional-dependencies]
 meshes = ["pyvista"]    # .vtp meshes -> collision boxes (single-leg step)
@@ -21,3 +21,6 @@ osim2urdf = "osim2urdf.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+osim2urdf = ["configs/*.yaml"]

@@ -1,0 +1,40 @@
+# Full-body Rajagopal-family OpenSim model -> 4-DoF single-leg model rooted at the foot.
+#
+# Names are the OpenSim body / joint names without the side suffix. The URDF
+# converter turns a CustomJoint `hip_r` into joints hip_r_rotation1..3 +
+# hip_r_childfix and links hip_r_intermediate_1..3, and a PinJoint `ankle_r`
+# into joints ankle_r + ankle_r_childfix and link ankle_r_frame.
+
+sides:
+  right: r
+  left: l
+  centre: c            # suffix of the merged single leg
+
+single_leg:
+  lateral_axis: z      # left-right axis of the full-body URDF
+  combine_masses: true # single leg carries the mass of both legs
+  pelvis: pelvis
+  bodies: [femur, tibia, talus, calcn, toes]  # proximal -> distal; the first two are centred on the pelvis
+  custom_joints: [hip, walker_knee]           # OpenSim CustomJoints along the leg
+  pin_joints: [ankle, subtalar, mtp]          # OpenSim PinJoints along the leg
+  removed_bodies: [patella]                   # dropped with their joints
+  removed_custom_joints: [patellofemoral]
+  hidden_bodies: [ulna_r, ulna_l]             # kept for arm kinematics, made invisible and near-massless
+  foot: calcn                                 # becomes the root of the model
+  # Move the femur frame (and the leg below it) to the pelvis COM in the sagittal
+  # plane. In the Rajagopal model this puts the leg 7.07 cm behind the hip joint centre.
+  centre_femur_on_pelvis_com: true
+
+reduce:
+  target_link: pelvis
+  movable_joints:          # joint kept movable -> name used with rename_joints
+    subtalar_c: ankle_eversion
+    ankle_c: ankle_flexion
+    hip_c_rotation2: hip_abduction
+    hip_c_rotation1: hip_flexion
+  rename_joints: false
+  com_split: true          # split the lumped upper body at its COM height
+
+align_axes:                # joint -> world direction of its axis at q = 0
+  ankle_c: [1, 0, 0]
+  subtalar_c: [0, -1, 0]

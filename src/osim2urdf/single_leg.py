@@ -35,130 +35,8 @@ from pathlib import Path
 import numpy as np
 
 from .transforms import matrix_to_rpy, origin_to_transform, rpy_to_matrix
+from .config import Config, LegNames, load_config
 from .urdf_tools import indent
-
-LEG_LINK_BASES = ["femur", "tibia", "talus", "calcn", "toes"]
-LEG_LINK_NAMES = [f"{b}_{s}" for b in LEG_LINK_BASES for s in ("r", "l")]
-
-LEG_AUX_LINK_PATTERNS = [
-    r"hip_[rl]_intermediate_[123]",
-    r"walker_knee_[rl]_intermediate_[123]",
-    r"patellofemoral_[rl]_intermediate_[123]",
-    r"ankle_[rl]_frame",
-    r"subtalar_[rl]_frame",
-    r"mtp_[rl]_frame",
-]
-
-PATELLA_LINK_PATTERNS = [
-    r"patella_[rl]",
-    r"patellofemoral_[rl]_intermediate_[123]",
-]
-
-PATELLA_JOINT_PATTERNS = [
-    r"patellofemoral_[rl]_rotation[123]",
-    r"patellofemoral_[rl]_childfix",
-]
-
-LEG_JOINT_PATTERNS = [
-    r"hip_[rl]_rotation[123]",
-    r"hip_[rl]_childfix",
-    r"walker_knee_[rl]_rotation[123]",
-    r"walker_knee_[rl]_childfix",
-    r"patellofemoral_[rl]_rotation[123]",
-    r"patellofemoral_[rl]_childfix",
-    r"ankle_[rl]",
-    r"ankle_[rl]_childfix",
-    r"subtalar_[rl]",
-    r"subtalar_[rl]_childfix",
-    r"mtp_[rl]",
-    r"mtp_[rl]_childfix",
-]
-
-LEFT_MATCHING_JOINT = {
-    "hip_r_rotation1": "hip_l_rotation1",
-    "hip_r_rotation2": "hip_l_rotation2",
-    "hip_r_rotation3": "hip_l_rotation3",
-    "hip_r_childfix": "hip_l_childfix",
-    "walker_knee_r_rotation1": "walker_knee_l_rotation1",
-    "walker_knee_r_rotation2": "walker_knee_l_rotation2",
-    "walker_knee_r_rotation3": "walker_knee_l_rotation3",
-    "walker_knee_r_childfix": "walker_knee_l_childfix",
-    "ankle_r": "ankle_l",
-    "ankle_r_childfix": "ankle_l_childfix",
-    "subtalar_r": "subtalar_l",
-    "subtalar_r_childfix": "subtalar_l_childfix",
-    "mtp_r": "mtp_l",
-    "mtp_r_childfix": "mtp_l_childfix",
-}
-
-# New single-leg link/joint names.
-NAME_MAP = {
-    # actual body links
-    "femur_r": "femur_c",
-    "tibia_r": "tibia_c",
-    "talus_r": "talus_c",
-    "calcn_r": "calcn_c",
-    "toes_r": "toes_c",
-    # auxiliary links
-    "hip_r_intermediate_1": "hip_c_intermediate_1",
-    "hip_r_intermediate_2": "hip_c_intermediate_2",
-    "hip_r_intermediate_3": "hip_c_intermediate_3",
-    "walker_knee_r_intermediate_1": "walker_knee_c_intermediate_1",
-    "walker_knee_r_intermediate_2": "walker_knee_c_intermediate_2",
-    "walker_knee_r_intermediate_3": "walker_knee_c_intermediate_3",
-    "ankle_r_frame": "ankle_c_frame",
-    "subtalar_r_frame": "subtalar_c_frame",
-    "mtp_r_frame": "mtp_c_frame",
-    # joints
-    "hip_r_rotation1": "hip_c_rotation1",
-    "hip_r_rotation2": "hip_c_rotation2",
-    "hip_r_rotation3": "hip_c_rotation3",
-    "hip_r_childfix": "hip_c_childfix",
-    "walker_knee_r_rotation1": "walker_knee_c_rotation1",
-    "walker_knee_r_rotation2": "walker_knee_c_rotation2",
-    "walker_knee_r_rotation3": "walker_knee_c_rotation3",
-    "walker_knee_r_childfix": "walker_knee_c_childfix",
-    "ankle_r": "ankle_c",
-    "ankle_r_childfix": "ankle_c_childfix",
-    "subtalar_r": "subtalar_c",
-    "subtalar_r_childfix": "subtalar_c_childfix",
-    "mtp_r": "mtp_c",
-    "mtp_r_childfix": "mtp_c_childfix",
-}
-RIGHT_LEG_LINKS_IN_ORDER = [
-    "femur_r",
-    "tibia_r",
-    "talus_r",
-    "calcn_r",
-    "toes_r",
-    "hip_r_intermediate_1",
-    "hip_r_intermediate_2",
-    "hip_r_intermediate_3",
-    "walker_knee_r_intermediate_1",
-    "walker_knee_r_intermediate_2",
-    "walker_knee_r_intermediate_3",
-    "ankle_r_frame",
-    "subtalar_r_frame",
-    "mtp_r_frame",
-]
-
-RIGHT_LEG_JOINTS_IN_ORDER = [
-    "hip_r_rotation1",
-    "hip_r_rotation2",
-    "hip_r_rotation3",
-    "hip_r_childfix",
-    "walker_knee_r_rotation1",
-    "walker_knee_r_rotation2",
-    "walker_knee_r_rotation3",
-    "walker_knee_r_childfix",
-    "ankle_r",
-    "ankle_r_childfix",
-    "subtalar_r",
-    "subtalar_r_childfix",
-    "mtp_r",
-    "mtp_r_childfix",
-]
-
 
 def resolve_mesh_path(filename: str, mesh_dir: Path) -> Path:
     """
@@ -353,7 +231,8 @@ def add_z_up_world_root(
     tree.write(urdf_out, encoding="utf-8", xml_declaration=True)
     print(f"[OK] Added z-up world root: {urdf_out}")
 
-def remove_patella_elements(robot: ET.Element) -> None:
+def remove_unused_leg_parts(robot: ET.Element, names: LegNames) -> None:
+    """Remove the bodies/joints listed as removed in the config (e.g. patella)."""
     to_remove = []
 
     for child in list(robot):
@@ -361,22 +240,22 @@ def remove_patella_elements(robot: ET.Element) -> None:
         name = child.get("name", "")
 
         if tag == "link":
-            if matches_any(name, PATELLA_LINK_PATTERNS):
+            if matches_any(name, names.removed_link_patterns):
                 to_remove.append(child)
 
         elif tag == "joint":
-            if matches_any(name, PATELLA_JOINT_PATTERNS):
+            if matches_any(name, names.removed_joint_patterns):
                 to_remove.append(child)
 
     for elem in to_remove:
         robot.remove(elem)
 
-def remove_ulna_from_model(robot: ET.Element) -> None:
+def hide_bodies(robot: ET.Element, link_names) -> None:
     """
-    Robust option: keep ulna links in the chain but make them invisible/negligible.
-    This preserves elbow + radioulnar joints.
+    Keep these links in the chain but make them invisible/negligible.
+    For the ulna this preserves the elbow + radioulnar joints.
     """
-    for name in ["ulna_r", "ulna_l"]:
+    for name in link_names:
         hide_and_lighten_link(robot, name)
 
 def get_box_and_center_from_vtp(vtp_path: Path, scale=(1.0, 1.0, 1.0), min_size=1e-4):
@@ -693,24 +572,29 @@ def find_joint(robot: ET.Element, name: str) -> ET.Element | None:
 def matches_any(name: str, patterns: list[str]) -> bool:
     return any(re.fullmatch(pat, name) for pat in patterns)
 
-def center_femur_on_pelvis_xy(robot: ET.Element) -> None:
-    pelvis_link = find_link(robot, "pelvis")
-    femur_link = find_link(robot, "femur_c")
+def center_femur_on_pelvis_xy(robot: ET.Element, pelvis: str = "pelvis", femur: str = "femur_c") -> None:
+    """Set x, y of the femur's parent-joint origin to the pelvis COM x, y (z kept).
+
+    With the OpenSim y-up convention this moves the femur frame, and the whole leg
+    below it, to the pelvis COM in the sagittal plane.
+    """
+    pelvis_link = find_link(robot, pelvis)
+    femur_link = find_link(robot, femur)
 
     if pelvis_link is None or femur_link is None:
-        print("[WARN] pelvis or femur_c not found")
+        print(f"[WARN] {pelvis} or {femur} not found")
         return
 
     # Find the joint that attaches femur_c to its parent
     femur_parent_joint = None
     for joint in robot.findall("joint"):
         child = joint.find("child")
-        if child is not None and child.get("link") == "femur_c":
+        if child is not None and child.get("link") == femur:
             femur_parent_joint = joint
             break
 
     if femur_parent_joint is None:
-        print("[WARN] No parent joint found for femur_c")
+        print(f"[WARN] No parent joint found for {femur}")
         return
 
     # Use the pelvis inertial origin as reference if available, otherwise [0,0,0]
@@ -726,51 +610,8 @@ def center_femur_on_pelvis_xy(robot: ET.Element) -> None:
     femur_xyz[1] = pelvis_xyz[1]
 
     set_origin_xyz(femur_parent_joint, femur_xyz)
-    print(f"[OK] Centered femur_c on pelvis in x,y: {femur_xyz}")
+    print(f"[OK] Centered {femur} on {pelvis} in x,y: {femur_xyz}")
 
-def center_femur_over_tibia_xy(robot: ET.Element) -> None:
-    femur_link = find_link(robot, "femur_c")
-    tibia_link = find_link(robot, "tibia_c")
-
-    if femur_link is None or tibia_link is None:
-        print("[WARN] femur_c or tibia_c not found")
-        return
-
-    # Find parent joint of femur_c
-    femur_parent_joint = None
-    for joint in robot.findall("joint"):
-        child = joint.find("child")
-        if child is not None and child.get("link") == "femur_c":
-            femur_parent_joint = joint
-            break
-
-    if femur_parent_joint is None:
-        print("[WARN] No parent joint found for femur_c")
-        return
-
-    # Find parent joint of tibia_c, to use as reference
-    tibia_parent_joint = None
-    for joint in robot.findall("joint"):
-        child = joint.find("child")
-        if child is not None and child.get("link") == "tibia_c":
-            tibia_parent_joint = joint
-            break
-
-    if tibia_parent_joint is None:
-        print("[WARN] No parent joint found for tibia_c")
-        return
-
-    femur_origin = femur_parent_joint.find("origin")
-    tibia_origin = tibia_parent_joint.find("origin")
-
-    femur_xyz = parse_xyz_safe(femur_origin)
-    tibia_xyz = parse_xyz_safe(tibia_origin)
-
-    femur_xyz[0] = tibia_xyz[0]
-    femur_xyz[1] = tibia_xyz[1]
-
-    set_origin_xyz(femur_parent_joint, femur_xyz)
-    print(f"[OK] Centered femur_c over tibia_c in x,y: {femur_xyz}")
 
 def remove_ground_pelvis_and_world_elements(robot: ET.Element) -> None:
     to_remove = []
@@ -791,7 +632,6 @@ def remove_ground_pelvis_and_world_elements(robot: ET.Element) -> None:
                 name.startswith("ground_pelvis")
                 or name.startswith("world_")
                 or name == "world"
-                or name == "world_z_to_calcn_c"
             ):
                 to_remove.append(child)
 
@@ -799,42 +639,20 @@ def remove_ground_pelvis_and_world_elements(robot: ET.Element) -> None:
         robot.remove(elem)
 
 
-def remove_leg_elements(robot: ET.Element) -> None:
+def remove_leg_elements(robot: ET.Element, names: LegNames) -> None:
     to_remove = []
     for child in list(robot):
         tag = child.tag
         name = child.get("name", "")
         if tag == "link":
-            if name in LEG_LINK_NAMES or matches_any(name, LEG_AUX_LINK_PATTERNS):
+            if name in names.body_names or matches_any(name, names.aux_link_patterns):
                 to_remove.append(child)
         elif tag == "joint":
-            if matches_any(name, LEG_JOINT_PATTERNS):
+            if matches_any(name, names.joint_patterns):
                 to_remove.append(child)
 
     for elem in to_remove:
         robot.remove(elem)
-
-
-# def recenter_origin(elem: ET.Element, lateral_index: int) -> None:
-#     origin = elem.find("origin")
-#     if origin is None or origin.get("xyz") is None:
-#         return
-#     xyz = parse_xyz(origin.get("xyz"))
-#     xyz[lateral_index] = 0.0
-#     origin.set("xyz", format_xyz(xyz))
-
-
-# def recenter_all_local_origins(link: ET.Element, lateral_index: int) -> None:
-#     # inertial origin
-#     inertial = link.find("inertial")
-#     if inertial is not None:
-#         recenter_origin(inertial, lateral_index)
-#     # visual origins
-#     for visual in link.findall("visual"):
-#         recenter_origin(visual, lateral_index)
-#     # collision origins
-#     for collision in link.findall("collision"):
-#         recenter_origin(collision, lateral_index)
 
 
 def combine_inertial_properties(
@@ -877,17 +695,17 @@ def combine_inertial_properties(
             o_I.set(key, f"{val:.12g}")
 
 
-def rename_link_references(joint: ET.Element) -> None:
+def rename_link_references(joint: ET.Element, name_map: dict) -> None:
     parent = joint.find("parent")
     child = joint.find("child")
     if parent is not None:
         parent_link = parent.get("link")
-        if parent_link in NAME_MAP:
-            parent.set("link", NAME_MAP[parent_link])
+        if parent_link in name_map:
+            parent.set("link", name_map[parent_link])
     if child is not None:
         child_link = child.get("link")
-        if child_link in NAME_MAP:
-            child.set("link", NAME_MAP[child_link])
+        if child_link in name_map:
+            child.set("link", name_map[child_link])
 
 
 def recenter_origin(elem: ET.Element, lateral_index: int) -> None:
@@ -917,47 +735,46 @@ def recenter_all_local_origins(link: ET.Element, lateral_index: int) -> None:
 def create_centered_leg(
     robot: ET.Element,
     original: ET.Element,
+    names: LegNames,
     combine_masses: bool = True,
     lateral_index: int = 2,
 ) -> None:
     # 1) Create centered physical links from right-side links.
-    for right_name in RIGHT_LEG_LINKS_IN_ORDER:
+    for right_name in names.right_links_in_order:
         right_link = find_link(original, right_name)
         if right_link is None:
             raise ValueError(f"Missing expected link: {right_name}")
 
         new_link = copy.deepcopy(right_link)
-        new_link.set("name", NAME_MAP[right_name])
+        new_link.set("name", names.name_map[right_name])
 
         # Recenter copied link-local origins so each new single-leg link is centered
         # on the sagittal plane.
         recenter_all_local_origins(new_link, lateral_index)
 
         # For actual body links, merge left+right inertial properties if requested.
-        if right_name in [f"{b}_r" for b in LEG_LINK_BASES]:
-            left_name = right_name[:-1] + "l"
+        if right_name in names.right_bodies:
+            left_name = names.left_of(right_name)
             left_link = find_link(original, left_name)
             if left_link is None:
                 raise ValueError(f"Missing expected link: {left_name}")
             combine_inertial_properties(
                 right_link, left_link, new_link, combine_masses, lateral_index
             )
-        # else:
-        #     recenter_all_local_origins(new_link, lateral_index)
 
         robot.append(new_link)
 
     # 2) Create centered joints from right-side joints.
-    for right_name in RIGHT_LEG_JOINTS_IN_ORDER:
+    for right_name in names.right_joints_in_order:
         right_joint = find_joint(original, right_name)
         if right_joint is None:
             raise ValueError(f"Missing expected joint: {right_name}")
 
         new_joint = copy.deepcopy(right_joint)
-        new_joint.set("name", NAME_MAP[right_name])
-        rename_link_references(new_joint)
+        new_joint.set("name", names.name_map[right_name])
+        rename_link_references(new_joint, names.name_map)
 
-        left_name = LEFT_MATCHING_JOINT.get(right_name)
+        left_name = names.left_matching_joint.get(right_name)
         left_joint = find_joint(original, left_name) if left_name else None
 
         if left_joint is not None:
@@ -976,20 +793,31 @@ def merge_legs(
     input_urdf,
     output_urdf,
     mesh_dir=None,
-    lateral_axis: str = "z",
-    keep_one_leg_mass: bool = False,
+    config: Config | None = None,
+    lateral_axis: str | None = None,
+    keep_one_leg_mass: bool | None = None,
 ) -> dict:
     """Merge the left/right legs of a full-body URDF into one centred leg.
 
     Writes three files:
       - ``output_urdf``                   single centred leg, original root
-      - ``<stem>_foot_base.urdf``         re-rooted at ``calcn_c``, z-up
+      - ``<stem>_foot_base.urdf``         re-rooted at the foot (e.g. ``calcn_c``), z-up
       - ``<stem>_foot_base_boxes.urdf``   same, with meshes replaced by boxes
     Returns their paths as a dict.
+
+    ``config`` defaults to the built-in Rajagopal config; ``lateral_axis`` and
+    ``keep_one_leg_mass``, when given, override its ``single_leg`` section.
     """
     input_urdf = Path(input_urdf)
     output_urdf = Path(output_urdf)
     mesh_dir = Path(mesh_dir) if mesh_dir else None
+    if config is None:
+        config = load_config()
+    cfg = config.single_leg
+    names = config.leg
+    if lateral_axis is None:
+        lateral_axis = cfg.lateral_axis
+    combine_masses = cfg.combine_masses if keep_one_leg_mass is None else not keep_one_leg_mass
 
     if not input_urdf.exists():
         raise FileNotFoundError(f"Missing: {input_urdf}")
@@ -1002,21 +830,22 @@ def merge_legs(
     # Keep a full backup tree so we can still access the original leg elements
     # after removing them from the output tree.
     original = copy.deepcopy(robot)
-    remove_leg_elements(robot)
+    remove_leg_elements(robot, names)
     remove_ground_pelvis_and_world_elements(robot)
-    remove_patella_elements(robot)
+    remove_unused_leg_parts(robot, names)
     create_centered_leg(
         robot,
         original,
-        combine_masses=not keep_one_leg_mass,
+        names,
+        combine_masses=combine_masses,
         lateral_index=lateral_index,
     )
 
-    center_femur_over_tibia_xy(robot)
-    center_femur_on_pelvis_xy(robot)
+    if cfg.centre_femur_on_pelvis_com:
+        center_femur_on_pelvis_xy(robot, pelvis=cfg.pelvis, femur=names.centred(cfg.bodies[0]))
 
-    # Hide/remove ulna links while preserving arm kinematics
-    remove_ulna_from_model(robot)
+    # Keep e.g. the ulna for arm kinematics, but invisible and near-massless
+    hide_bodies(robot, cfg.hidden_bodies)
     robot.set("name", robot.get("name", "robot") + "_single_leg")
     indent(robot)
     tree.write(output_urdf, encoding="utf-8", xml_declaration=True)
@@ -1028,9 +857,9 @@ def merge_legs(
     file_name_boxes = output_urdf.stem + "_foot_base_boxes" + output_urdf.suffix
     file_path_boxes = output_urdf.parent / file_name_boxes
 
-    change_root(output_urdf, file_path, new_root="calcn_c")
+    change_root(output_urdf, file_path, new_root=names.foot)
     # Rotate whole model so that "up" is along +Z instead of +Y
-    add_z_up_world_root(file_path, file_path, current_root="calcn_c")
+    add_z_up_world_root(file_path, file_path, current_root=names.foot)
 
     convert_vtp_meshes_to_boxes(file_path, file_path_boxes, mesh_dir)
 

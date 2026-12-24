@@ -3,17 +3,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .axes import reset_ankle_axis
+from .axes import align_joint_axes
+from .config import Config, load_config
 from .convert import osim_to_urdf
 from .reduce import reduce_urdf
 from .single_leg import merge_legs
 
 
-def run(osim_path, out_dir, mesh_dir, markers_csv=None, name: str | None = None) -> dict:
+def run(osim_path, out_dir, mesh_dir, markers_csv=None, name: str | None = None,
+        config: Config | str | Path | None = None) -> dict:
     """Run every step and return the paths of all files written.
 
     Output files in ``out_dir`` (``name`` defaults to the .osim stem without
-    a trailing ``_scaled``):
+    a trailing ``_scaled``). ``config`` is a Config, a YAML path or a built-in
+    config name (default: rajagopal_4dof):
       <name>_scaled.urdf                      full-body URDF
       <name>_single_leg.urdf                  single centred leg
       <name>_single_leg_foot_base.urdf        re-rooted at the foot, z-up
@@ -26,15 +29,17 @@ def run(osim_path, out_dir, mesh_dir, markers_csv=None, name: str | None = None)
     out_dir.mkdir(parents=True, exist_ok=True)
     if name is None:
         name = osim_path.stem.removesuffix("_scaled")
+    if not isinstance(config, Config):
+        config = load_config(config)
 
     full = osim_to_urdf(osim_path, out_dir / f"{name}_scaled.urdf", mesh_dir=mesh_dir)
-    legs = merge_legs(full, out_dir / f"{name}_single_leg.urdf", mesh_dir=mesh_dir)
+    legs = merge_legs(full, out_dir / f"{name}_single_leg.urdf", mesh_dir=mesh_dir, config=config)
     no_aligned = reduce_urdf(
         legs["foot_base_boxes"],
         out_dir / f"{name}_single_leg_4dof_no_aligned.urdf",
         markers_csv=markers_csv,
-        add_com_split=True,
+        config=config,
     )
-    final = reset_ankle_axis(no_aligned, out_dir / f"{name}_single_leg_4dof.urdf")
+    final = align_joint_axes(no_aligned, out_dir / f"{name}_single_leg_4dof.urdf", config.align_axes)
 
     return {"full": full, **legs, "4dof_no_aligned": no_aligned, "4dof": final}

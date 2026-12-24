@@ -31,6 +31,7 @@ import numpy as np
 from lxml import etree as ET
 
 from .transforms import matrix_to_rpy, normalize_vec, origin_to_transform, rpy_to_matrix, transform_to_xyz_rpy
+from .config import Config, load_config
 from .urdf_tools import build_tree, compute_world_transforms, get_links_and_joints, indent, joint_transform_at_zero
 
 
@@ -331,45 +332,43 @@ def update_link_inertial(link_elem: ET._Element, agg: InertiaAggregate) -> None:
 # Public entry point (was the __main__ block of 12_reduce_urdf.py)
 # ---------------------------------------------------------------------
 
-DEFAULT_KEEP_MOVABLE_JOINTS = [
-    "subtalar_c",
-    "ankle_c",
-    "hip_c_rotation2",
-    "hip_c_rotation1",
-]
-
-DEFAULT_KEEP_EXTRA_JOINTS = ["world_z_to_calcn_c"]
-
-FRIENDLY_NAMES = {
-    "subtalar_c": "ankle_eversion",
-    "ankle_c": "ankle_flexion",
-    "hip_c_rotation2": "hip_abduction",
-    "hip_c_rotation1": "hip_flexion",
-}
-
-
 def reduce_urdf(
     input_urdf,
     output_urdf,
     markers_csv=None,
-    target_link: str = "pelvis",
+    config: Config | None = None,
+    target_link: str | None = None,
     keep_movable_joints=None,
     keep_extra_joints=None,
-    rename_joints: bool = False,
-    add_com_split: bool = True,
+    rename_joints: bool | None = None,
+    add_com_split: bool | None = None,
 ) -> Path:
     """Reduce a single-leg, foot-rooted URDF to the selected movable joints.
 
     Removed side branches are lumped into the nearest kept link (rigid
     transforms at q=0, parallel-axis theorem).
+
+    ``config`` defaults to the built-in Rajagopal config; any other argument
+    given overrides its ``reduce`` section. ``keep_extra_joints`` defaults to
+    the fixed joint between the world frame and the foot.
     """
     input_urdf = Path(input_urdf)
     output_urdf = Path(output_urdf)
     markers_csv = Path(markers_csv) if markers_csv is not None else None
+    if config is None:
+        config = load_config()
+    cfg = config.reduce
+    foot_link = config.leg.foot
+    if target_link is None:
+        target_link = cfg.target_link
     if keep_movable_joints is None:
-        keep_movable_joints = list(DEFAULT_KEEP_MOVABLE_JOINTS)
+        keep_movable_joints = list(cfg.movable_joints)
     if keep_extra_joints is None:
-        keep_extra_joints = list(DEFAULT_KEEP_EXTRA_JOINTS)
+        keep_extra_joints = [f"world_z_to_{foot_link}"]
+    if rename_joints is None:
+        rename_joints = cfg.rename_joints
+    if add_com_split is None:
+        add_com_split = cfg.com_split
 
     if not input_urdf.exists():
         raise FileNotFoundError(f"Missing input URDF: {input_urdf}")
@@ -377,7 +376,7 @@ def reduce_urdf(
     if markers_csv is not None and not markers_csv.exists():
         raise FileNotFoundError(f"Missing markers CSV: {markers_csv}")
 
-    friendly_names = FRIENDLY_NAMES
+    friendly_names = cfg.movable_joints
 
     tree, robot = parse_urdf(input_urdf)
     links, joints, parent_joint_of_link, child_joints_of_link, root_link = build_tree(robot)
@@ -386,15 +385,15 @@ def reduce_urdf(
     if markers_csv is not None:
         foot_width, foot_depth = compute_foot_base_of_support_from_csv(str(markers_csv))
 
-        if "calcn_c" not in links:
-            raise KeyError("Link 'calcn_c' not found in input URDF.")
+        if foot_link not in links:
+            raise KeyError(f"Link '{foot_link}' not found in input URDF.")
 
-        # Set calcn_c box dimensions from foot markers.
+        # Set the foot box dimensions from foot markers.
         # width  <- distance between feet markers
         # depth  <- heel-to-toe support length
-        set_box_size_for_link(links["calcn_c"], foot_width, foot_depth)
+        set_box_size_for_link(links[foot_link], foot_width, foot_depth)
 
-        print(f"[INFO] Updated calcn_c box from markers CSV:")
+        print(f"[INFO] Updated {foot_link} box from markers CSV:")
         print(f"       width = {foot_width:.6f} m")
         print(f"       depth = {foot_depth:.6f} m")
 
