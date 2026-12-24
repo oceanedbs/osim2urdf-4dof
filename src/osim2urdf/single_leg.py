@@ -861,7 +861,7 @@ def merge_legs(
     if cfg.centre_femur_on_pelvis_com:
         center_femur_on_pelvis_xy(robot, pelvis=cfg.pelvis, femur=names.centred(cfg.bodies[0]))
 
-    # Keep e.g. the ulna for arm kinematics, but invisible and near-massless
+    # Links listed in hidden_bodies keep their joints but become invisible and near-massless
     hide_bodies(robot, cfg.hidden_bodies)
     robot.set("name", robot.get("name", "robot") + "_single_leg")
     indent(robot)

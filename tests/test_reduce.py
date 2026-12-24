@@ -89,19 +89,25 @@ def test_side_branches_are_lumped_into_nearest_kept_link(foot_rooted_leg, tmp_pa
     assert m["pelvis"] == pytest.approx(11.0 + 26.0 + 4.0)     # + torso + arm
 
 
-def test_com_split_places_upper_body_at_its_com_height(foot_rooted_leg, tmp_path):
+def test_com_split_places_upper_body_frame_at_its_com_height(foot_rooted_leg, tmp_path):
+    """com_point sits on the world vertical through the pelvis, at the upper-body COM height."""
     out = tmp_path / "leg_4dof.urdf"
     reduce_urdf(foot_rooted_leg, out, keep_movable_joints=MOVABLE, add_com_split=True)
+    from osim2urdf.transforms import origin_to_transform
+    from osim2urdf.urdf_tools import compute_world_transforms
     from osim2urdf.validation.mass_com import link_masses
     m = link_masses(out)
     assert m["pelvis"] == pytest.approx(11.0)
     assert m["torso_upper"] == pytest.approx(26.0 + 4.0)
+
     r = ET.parse(out).getroot()
-    com_point = next(j for j in r.findall("joint") if j.get("name") == "com_point")
+    W = compute_world_transforms(r)
     upper = next(l for l in r.findall("link") if l.get("name") == "torso_upper")
-    # frame at the COM height, x/y offset kept in the inertial origin
-    assert float(upper.find("inertial/origin").get("xyz").split()[2]) == 0.0
-    assert float(com_point.find("origin").get("xyz").split()[2]) != 0.0
+    com_upper = (W["torso_upper"] @ origin_to_transform(upper.find("inertial/origin")))[:3, 3]
+    frame, pelvis = W["torso_upper"][:3, 3], W["pelvis"][:3, 3]
+    np.testing.assert_allclose(frame[:2], pelvis[:2], atol=1e-10)     # straight above the pelvis origin
+    assert frame[2] == pytest.approx(com_upper[2], abs=1e-10)         # at the COM height
+    assert frame[2] > pelvis[2]                                       # the upper body is above the pelvis
 
 
 def test_rename_joints(foot_rooted_leg, tmp_path):

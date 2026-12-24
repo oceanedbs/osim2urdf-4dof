@@ -19,7 +19,7 @@ single_leg:
   pin_joints: [ankle, subtalar, mtp]          # OpenSim PinJoints along the leg
   removed_bodies: [patella]                   # dropped with their joints
   removed_custom_joints: [patellofemoral]
-  hidden_bodies: [ulna_r, ulna_l]             # kept for arm kinematics, made invisible and near-massless
+  hidden_bodies: []                           # links to make invisible and near-massless (e.g. [ulna_r, ulna_l])
   foot: calcn                                 # becomes the root of the model
   # Move the femur frame (and the leg below it) to the pelvis COM in the sagittal
   # plane. In the Rajagopal model this puts the leg 7.07 cm behind the hip joint centre.
@@ -33,7 +33,7 @@ reduce:
     hip_c_rotation2: hip_abduction
     hip_c_rotation1: hip_flexion
   rename_joints: false
-  com_split: true          # split the lumped upper body at its COM height
+  com_split: true          # hang the lumped upper body on a frame at its COM height (com_point)
 
 align_axes:                # joint -> world direction of its axis at q = 0
   ankle_c: [1, 0, 0]

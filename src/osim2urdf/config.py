@@ -31,7 +31,7 @@ class SingleLegConfig:
     pin_joints: List[str] = field(default_factory=lambda: ["ankle", "subtalar", "mtp"])
     removed_bodies: List[str] = field(default_factory=lambda: ["patella"])
     removed_custom_joints: List[str] = field(default_factory=lambda: ["patellofemoral"])
-    hidden_bodies: List[str] = field(default_factory=lambda: ["ulna_r", "ulna_l"])
+    hidden_bodies: List[str] = field(default_factory=list)
     foot: str = "calcn"
     centre_femur_on_pelvis_com: bool = True
 

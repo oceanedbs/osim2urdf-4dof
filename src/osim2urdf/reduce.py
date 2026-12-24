@@ -478,18 +478,23 @@ def reduce_urdf(
         ensure_inertial(torso_lower)
 
         upper_agg = InertiaAggregate(torso_mass, torso_mass * torso_com, torso_I_com + torso_mass * parallel_axis_matrix(torso_com))
-        # Place the torso_upper link frame at COM height along the target-link z axis,
-        # while preserving any x/y COM offset inside torso_upper's inertial origin.
+        # Place the torso_upper link frame on the vertical through the target-link
+        # origin, at the height of the upper-body COM. "Vertical" is the z axis of
+        # the root (world) frame, expressed in the target-link frame. The horizontal
+        # COM offset stays in torso_upper's inertial origin.
+        up = world_T[target_link][:3, :3].T @ np.array([0.0, 0.0, 1.0])
+        com_height = float(up @ torso_com)
+        com_point_xyz = com_height * up
         set_link_inertial_from_aggregate(
             torso_upper,
             upper_agg,
-            inertial_origin=np.array([torso_com[0], torso_com[1], 0.0], dtype=float),
+            inertial_origin=torso_com - com_point_xyz,
         )
 
         new_robot.append(torso_lower)
         new_robot.append(torso_upper)
         new_robot.append(make_fixed_joint(f"{target_link}_to_torso_lower", target_link, "torso_lower"))
-        new_robot.append(make_fixed_joint("com_point", "torso_lower", "torso_upper", xyz=(0.0, 0.0, float(torso_com[2]))))
+        new_robot.append(make_fixed_joint("com_point", "torso_lower", "torso_upper", xyz=tuple(float(x) for x in com_point_xyz)))
 
     indent(new_robot)
     out_tree = ET.ElementTree(new_robot)
