@@ -9,3 +9,6 @@ dist/
 *.c3d
 *.csv
 out/
+examples/opensim-models/
+examples/out.log
+*.urdf

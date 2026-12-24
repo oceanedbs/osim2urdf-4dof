@@ -10,4 +10,4 @@ from .axes import align_joint_axes
 from .config import Config, load_config
 
 __all__ = ["osim_to_urdf", "merge_legs", "reduce_urdf", "align_joint_axes", "reset_ankle_axis", "run", "Config", "load_config"]
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"

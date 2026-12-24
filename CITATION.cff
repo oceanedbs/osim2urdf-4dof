@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "osim2urdf: subject-specific 4-DoF URDF models from scaled OpenSim models"
+type: software
+# TODO before the first release: replace with given-names / family-names,
+# affiliation and ORCID of each author.
+authors:
+  - alias: oceanedbs
+license: Apache-2.0
+repository-code: "https://github.com/oceanedbs/osim2urdf-4dof"
+version: 0.1.0
+keywords:
+  - OpenSim
+  - URDF
+  - biomechanics
+  - model reduction
+references:
+  - type: article
+    title: "Full-body musculoskeletal model for muscle-driven simulation of human gait"
+    authors:
+      - family-names: Rajagopal
+        given-names: A.
+      - family-names: Dembia
+        given-names: C. L.
+      - family-names: DeMers
+        given-names: M. S.
+      - family-names: Delp
+        given-names: D. D.
+      - family-names: Hicks
+        given-names: J. L.
+      - family-names: Delp
+        given-names: S. L.
+    journal: "IEEE Transactions on Biomedical Engineering"
+    year: 2016
+    doi: 10.1109/TBME.2016.2586891

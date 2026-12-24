@@ -1,0 +1,61 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      # Generic RajagopalLaiUhlrich2023 model + meshes, used by the integration
+      # tests only (not redistributed). Pinned for reproducible results.
+      - name: Get the OpenSim model
+        uses: actions/checkout@v4
+        with:
+          repository: opensim-org/opensim-models
+          ref: d9b05d470b1a481c222372c85b75772faf8f7792
+          path: opensim-models
+          sparse-checkout: |
+            Models/Rajagopal
+            Geometry
+          sparse-checkout-cone-mode: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[all,test]"
+          pip install pin || echo "pinocchio not available: its cross-check will be skipped"
+
+      - name: Unit tests (no optional dependencies needed)
+        run: pytest -q tests/test_transforms.py tests/test_urdf_tools.py tests/test_reduce.py tests/test_config.py
+
+      - name: All tests, including the whole pipeline on the OpenSim model
+        env:
+          OSIM2URDF_TEST_MODEL: opensim-models/Models/Rajagopal/RajagopalLaiUhlrich2023.osim
+        run: pytest -q -rs
+
+  minimal-install:
+    # The core package must work with numpy + pyyaml only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install -e . pytest
+          osim2urdf --help
+          pytest -q tests/test_transforms.py tests/test_urdf_tools.py tests/test_reduce.py tests/test_config.py
