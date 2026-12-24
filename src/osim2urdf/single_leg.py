@@ -28,13 +28,15 @@ Tested on OpenSim-generated URDFs with naming like:
 
 from __future__ import annotations
 
-import argparse
 import copy
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 import numpy as np
 import pyvista as pv
+
+from .transforms import matrix_to_rpy, origin_to_transform, rpy_to_matrix
+from .urdf_tools import indent
 
 LEG_LINK_BASES = ["femur", "tibia", "talus", "calcn", "toes"]
 LEG_LINK_NAMES = [f"{b}_{s}" for b in LEG_LINK_BASES for s in ("r", "l")]
@@ -157,35 +159,6 @@ RIGHT_LEG_JOINTS_IN_ORDER = [
     "mtp_r",
     "mtp_r_childfix",
 ]
-
-
-def rpy_to_matrix(rpy):
-    r, p, y = rpy
-    cx, sx = np.cos(r), np.sin(r)
-    cy, sy = np.cos(p), np.sin(p)
-    cz, sz = np.cos(y), np.sin(y)
-
-    Rx = np.array([[1,0,0],[0,cx,-sx],[0,sx,cx]])
-    Ry = np.array([[cy,0,sy],[0,1,0],[-sy,0,cy]])
-    Rz = np.array([[cz,-sz,0],[sz,cz,0],[0,0,1]])
-
-    return Rz @ Ry @ Rx
-
-
-def matrix_to_rpy(R):
-    sy = -R[2,0]
-    cy = np.sqrt(1 - sy**2)
-
-    if cy > 1e-6:
-        r = np.arctan2(R[2,1], R[2,2])
-        p = np.arcsin(sy)
-        y = np.arctan2(R[1,0], R[0,0])
-    else:
-        r = np.arctan2(-R[1,2], R[1,1])
-        p = np.arcsin(sy)
-        y = 0
-
-    return np.array([r, p, y])
 
 
 def resolve_mesh_path(filename: str, mesh_dir: Path) -> Path:
@@ -497,19 +470,6 @@ def convert_vtp_meshes_to_boxes(urdf_in, urdf_out, mesh_dir):
     tree.write(urdf_out, encoding="utf-8", xml_declaration=True)
     print(f"\nSaved: {urdf_out}")
     print(f"Replaced {n_replaced} mesh geometries, failed {n_failed}.")
-def origin_to_transform(origin):
-    if origin is None:
-        return np.eye(4)
-
-    xyz = np.fromstring(origin.get("xyz", "0 0 0"), sep=" ")
-    rpy = np.fromstring(origin.get("rpy", "0 0 0"), sep=" ")
-
-    T = np.eye(4)
-    T[:3,:3] = rpy_to_matrix(rpy)
-    T[:3,3] = xyz
-    return T
-
-
 def transform_to_origin(T, origin_elem):
     xyz = T[:3,3]
     rpy = matrix_to_rpy(T[:3,:3])
@@ -599,38 +559,6 @@ def reverse_movable_joint_with_dummy(robot, joint):
 
     robot.append(fixed_joint)
 
-def invert_joint(joint):
-    parent = joint.find("parent").get("link")
-    child = joint.find("child").get("link")
-
-    # original transform from parent frame to child/joint frame
-    origin = joint.find("origin")
-    T = origin_to_transform(origin)
-    R = T[:3, :3]
-
-    # swap parent/child
-    joint.find("parent").set("link", child)
-    joint.find("child").set("link", parent)
-
-    # invert transform
-    T_inv = np.linalg.inv(T)
-    transform_to_origin(T_inv, origin)
-
-    # transform axis correctly
-    axis = joint.find("axis")
-    if axis is not None:
-        vec = np.fromstring(axis.get("xyz", "0 0 1"), sep=" ")
-        if np.linalg.norm(vec) > 0:
-            vec = vec / np.linalg.norm(vec)
-
-        # axis must be expressed in the new joint frame
-        vec_new = -(R.T @ vec)
-
-        if np.linalg.norm(vec_new) > 0:
-            vec_new = vec_new / np.linalg.norm(vec_new)
-
-        axis.set("xyz", " ".join(f"{x:.12g}" for x in vec_new))
-        
 def parse_xyz_safe(elem, default="0 0 0"):
     if elem is None:
         return [0.0, 0.0, 0.0]
@@ -759,113 +687,8 @@ def find_joint(robot: ET.Element, name: str) -> ET.Element | None:
         if elem.get("name") == name:
             return elem
     return None
-def find_joint_by_parent_child(robot: ET.Element, parent_link: str, child_link: str):
-    for joint in robot.findall("joint"):
-        p = joint.find("parent")
-        c = joint.find("child")
-        if p is not None and c is not None:
-            if p.get("link") == parent_link and c.get("link") == child_link:
-                return joint
-    return None
-
-
-def clone_joint_from_backup(name: str):
-    j = find_joint(robot_backup, name)
-    if j is None:
-        return None
-    return copy.deepcopy(j)
-
-
 def matches_any(name: str, patterns: list[str]) -> bool:
     return any(re.fullmatch(pat, name) for pat in patterns)
-
-def insert_pelvis_joints_between_pelvis_and_back(urdf_in: Path, urdf_out: Path):
-    tree = ET.parse(urdf_in)
-    robot = tree.getroot()
-
-    pelvis_link = find_link(robot, "pelvis")
-    if pelvis_link is None:
-        raise ValueError("Link 'pelvis' not found")
-
-    back1 = find_joint(robot, "back_rotation1")
-    if back1 is None:
-        raise ValueError("Joint 'back_rotation1' not found")
-
-    old_back_parent = back1.find("parent").get("link")
-    old_back_child = back1.find("child").get("link")
-
-    # We want pelvis -> pelvis_tilt_frame -> pelvis_rotation_frame -> old_back_parent -> ...
-    tilt_frame = "pelvis_tilt_frame"
-    rot_frame = "pelvis_rotation_frame"
-    list_frame = "pelvis_list_frame"
-
-    if find_link(robot, tilt_frame) is None:
-        robot.append(create_massless_link(tilt_frame))
-    if find_link(robot, rot_frame) is None:
-        robot.append(create_massless_link(rot_frame))
-    if find_link(robot, list_frame) is None:
-        robot.append(create_massless_link(list_frame))
-
-    jt = clone_joint_from_backup("pelvis_tilt")
-    jr = clone_joint_from_backup("pelvis_rotation")
-    jl = clone_joint_from_backup("pelvis_list")
-
-    # fallback names if exporter used different names
-    if jt is None:
-        jt = clone_joint_from_backup("ground_pelvis_rotation1")
-    if jr is None:
-        jr = clone_joint_from_backup("ground_pelvis_rotation3")
-    if jl is None:
-        jl = clone_joint_from_backup("ground_pelvis_rotation2")
-
-    if jt is None:
-        raise ValueError("Could not find pelvis tilt joint in original URDF")
-    if jr is None:
-        raise ValueError("Could not find pelvis rotation joint in original URDF")
-    if jl is None:
-        raise ValueError("Could not find ground_pelvis_rotation1 joint in original URDF")
-
-    # remove any existing copies with same names
-    for nm in ["pelvis_tilt", "pelvis_rotation", "pelvis_list", "ground_pelvis_rotation1", "ground_pelvis_rotation3"]:
-        old = find_joint(robot, nm)
-        if old is not None:
-            robot.remove(old)
-
-    # rewrite pelvis tilt
-    jt.set("name", "pelvis_tilt")
-    jt.find("parent").set("link", "pelvis")
-    jt.find("child").set("link", tilt_frame)
-
-    # rewrite pelvis rotation
-    jr.set("name", "pelvis_rotation")
-    jr.find("parent").set("link", tilt_frame)
-    jr.find("child").set("link", rot_frame)
-
-    jl.set("name", "pelvis_list")
-    jl.find("parent").set("link", rot_frame)
-    jl.find("child").set("link", list_frame)
-
-    # now reattach back_rotation1 so it starts after pelvis rotation
-    back1.find("parent").set("link", list_frame)
-
-    # keep back1 child as-is
-    # old_back_child remains unchanged
-
-    # make its origin zero if you want pelvis joints to carry the extra motion
-    # otherwise keep existing back origin
-    # origin = back1.find("origin")
-    # if origin is None:
-    #     origin = ET.SubElement(back1, "origin")
-    # origin.set("xyz", "0 0 0")
-    # origin.set("rpy", "0 0 0")
-
-    robot.append(jt)
-    robot.append(jr)
-    robot.append(jl)
-
-    indent(robot)
-    tree.write(urdf_out, encoding="utf-8", xml_declaration=True)
-    print(f"[OK] Inserted pelvis joints: {urdf_out}")
 
 def center_femur_on_pelvis_xy(robot: ET.Element) -> None:
     pelvis_link = find_link(robot, "pelvis")
@@ -1139,19 +962,6 @@ def create_centered_leg(
             )
 
         robot.append(new_joint)
-
-
-def indent(elem: ET.Element, level: int = 0) -> None:
-    i = "\n" + level * "  "
-    if len(elem):
-        if not elem.text or not elem.text.strip():
-            elem.text = i + "  "
-        for child in elem:
-            indent(child, level + 1)
-        if not child.tail or not child.tail.strip():
-            child.tail = i
-    if level and (not elem.tail or not elem.tail.strip()):
-        elem.tail = i
 
 
 # -----------------------------------------------------------------------------

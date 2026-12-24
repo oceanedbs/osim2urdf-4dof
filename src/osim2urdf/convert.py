@@ -33,15 +33,15 @@ Recommended validation after conversion:
 
 from __future__ import annotations
 
-import argparse
 import math
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
-import math
-from typing import Dict, List, Optional, Tuple
+
+from .transforms import invert_transform, rpy_to_matrix, transform_from_xyz_rpy, transform_to_xyz_rpy
+from .urdf_tools import indent
 
 # -----------------------------------------------------------------------------
 # Utilities
@@ -154,74 +154,6 @@ def resolve_body_name_from_frame_ref(ref: Optional[str]) -> str:
             break
 
     return sanitize_name(token)
-
-def rpy_to_matrix(rpy: List[float]) -> List[List[float]]:
-    r, p, y = rpy
-    cr, sr = math.cos(r), math.sin(r)
-    cp, sp = math.cos(p), math.sin(p)
-    cy, sy = math.cos(y), math.sin(y)
-
-    # R = Rz(yaw) @ Ry(pitch) @ Rx(roll)
-    return [
-        [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
-        [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
-        [-sp,     cp * sr,                cp * cr],
-    ]
-
-
-def matrix_to_rpy(R: List[List[float]]) -> List[float]:
-    # For R = Rz(yaw) @ Ry(pitch) @ Rx(roll)
-    if abs(R[2][0]) < 1.0 - 1e-12:
-        pitch = math.asin(-R[2][0])
-        roll = math.atan2(R[2][1], R[2][2])
-        yaw = math.atan2(R[1][0], R[0][0])
-    else:
-        # Gimbal lock fallback
-        pitch = math.pi / 2 if R[2][0] < 0 else -math.pi / 2
-        roll = 0.0
-        yaw = math.atan2(-R[0][1], R[1][1])
-    return [roll, pitch, yaw]
-
-
-def transform_from_xyz_rpy(xyz: List[float], rpy: List[float]) -> List[List[float]]:
-    R = rpy_to_matrix(rpy)
-    return [
-        [R[0][0], R[0][1], R[0][2], xyz[0]],
-        [R[1][0], R[1][1], R[1][2], xyz[1]],
-        [R[2][0], R[2][1], R[2][2], xyz[2]],
-        [0.0,     0.0,     0.0,     1.0],
-    ]
-
-
-def invert_transform(T: List[List[float]]) -> List[List[float]]:
-    R = [row[:3] for row in T[:3]]
-    t = [T[0][3], T[1][3], T[2][3]]
-
-    Rt = [
-        [R[0][0], R[1][0], R[2][0]],
-        [R[0][1], R[1][1], R[2][1]],
-        [R[0][2], R[1][2], R[2][2]],
-    ]
-
-    tinv = [
-        -(Rt[0][0] * t[0] + Rt[0][1] * t[1] + Rt[0][2] * t[2]),
-        -(Rt[1][0] * t[0] + Rt[1][1] * t[1] + Rt[1][2] * t[2]),
-        -(Rt[2][0] * t[0] + Rt[2][1] * t[1] + Rt[2][2] * t[2]),
-    ]
-
-    return [
-        [Rt[0][0], Rt[0][1], Rt[0][2], tinv[0]],
-        [Rt[1][0], Rt[1][1], Rt[1][2], tinv[1]],
-        [Rt[2][0], Rt[2][1], Rt[2][2], tinv[2]],
-        [0.0,      0.0,      0.0,      1.0],
-    ]
-
-
-def transform_to_xyz_rpy(T: List[List[float]]) -> Tuple[List[float], List[float]]:
-    xyz = [T[0][3], T[1][3], T[2][3]]
-    R = [row[:3] for row in T[:3]]
-    rpy = matrix_to_rpy(R)
-    return xyz, rpy
 
 def parse_joint_parent_child(joint_elem: ET.Element) -> Tuple[str, str]:
     """
@@ -768,24 +700,6 @@ def parse_opensim_model(osim_path: Path) -> Tuple[str, Dict[str, Body], List[Joi
 # URDF writing
 # -----------------------------------------------------------------------------
 
-def indent_xml(elem: ET.Element, level: int = 0) -> None:
-    """Pretty-print helper for XML."""
-    i = "\n" + level * "  "
-    if len(elem):
-        if not elem.text or not elem.text.strip():
-            elem.text = i + "  "
-        for child in elem:
-            indent_xml(child, level + 1)
-        if not child.tail or not child.tail.strip():
-            child.tail = i
-    if level and (not elem.tail or not elem.tail.strip()):
-        elem.tail = i
-
-
-def add_origin(parent: ET.Element, xyz: List[float], rpy: List[float]) -> None:
-    ET.SubElement(parent, "origin", {"xyz": xyz_str(xyz), "rpy": rpy_str(rpy)})
-
-
 def add_inertial(link_elem: ET.Element, body: Body) -> None:
     inertial = ET.SubElement(link_elem, "inertial")
     ET.SubElement(inertial, "origin", {"xyz": xyz_str(body.mass_center), "rpy": "0 0 0"})
@@ -1126,7 +1040,7 @@ def write_urdf(
         else:
             print(f"[WARN] Unsupported parsed joint type '{joint.joint_type}', skipping.", file=sys.stderr)
 
-    indent_xml(robot)
+    indent(robot)
     tree = ET.ElementTree(robot)
     tree.write(urdf_path, encoding="utf-8", xml_declaration=True)
 

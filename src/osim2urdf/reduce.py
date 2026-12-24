@@ -23,7 +23,6 @@ Important note:
 """
 from __future__ import annotations
 
-import argparse
 import copy
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,63 +31,13 @@ import pandas as pd
 import numpy as np
 from lxml import etree as ET
 
+from .transforms import matrix_to_rpy, normalize_vec, origin_to_transform, rpy_to_matrix, transform_to_xyz_rpy
+from .urdf_tools import build_tree, compute_world_transforms, get_links_and_joints, indent, joint_transform_at_zero
+
 
 # ---------------------------------------------------------------------
 # Basic rigid-transform helpers
 # ---------------------------------------------------------------------
-def rpy_to_matrix(rpy: np.ndarray) -> np.ndarray:
-    r, p, y = rpy
-    cr, sr = np.cos(r), np.sin(r)
-    cp, sp = np.cos(p), np.sin(p)
-    cy, sy = np.cos(y), np.sin(y)
-
-    Rx = np.array([[1, 0, 0],
-                   [0, cr, -sr],
-                   [0, sr, cr]], dtype=float)
-    Ry = np.array([[cp, 0, sp],
-                   [0, 1, 0],
-                   [-sp, 0, cp]], dtype=float)
-    Rz = np.array([[cy, -sy, 0],
-                   [sy,  cy, 0],
-                   [0,   0,  1]], dtype=float)
-    return Rz @ Ry @ Rx
-
-
-def matrix_to_rpy(R: np.ndarray) -> np.ndarray:
-    sy = -R[2, 0]
-    cy = np.sqrt(max(0.0, 1.0 - sy * sy))
-
-    if cy > 1e-9:
-        r = np.arctan2(R[2, 1], R[2, 2])
-        p = np.arcsin(sy)
-        y = np.arctan2(R[1, 0], R[0, 0])
-    else:
-        r = np.arctan2(-R[1, 2], R[1, 1])
-        p = np.arcsin(sy)
-        y = 0.0
-
-    return np.array([r, p, y], dtype=float)
-
-
-def origin_to_transform(origin_elem) -> np.ndarray:
-    T = np.eye(4)
-    if origin_elem is None:
-        return T
-    xyz = np.fromstring(origin_elem.get("xyz", "0 0 0"), sep=" ", dtype=float)
-    rpy = np.fromstring(origin_elem.get("rpy", "0 0 0"), sep=" ", dtype=float)
-    if xyz.size != 3:
-        xyz = np.zeros(3)
-    if rpy.size != 3:
-        rpy = np.zeros(3)
-    T[:3, :3] = rpy_to_matrix(rpy)
-    T[:3, 3] = xyz
-    return T
-
-
-def transform_to_xyz_rpy(T: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    return T[:3, 3].copy(), matrix_to_rpy(T[:3, :3])
-
-
 def parallel_axis_matrix(p: np.ndarray) -> np.ndarray:
     p = np.asarray(p, dtype=float).reshape(3)
     return (p @ p) * np.eye(3) - np.outer(p, p)
@@ -149,35 +98,6 @@ def compute_foot_base_of_support_from_csv(csv_path: str) -> Tuple[float, float]:
     foot_width = float(width.mean()) / 1000.0
     foot_depth = float((depth_left.mean() + depth_right.mean()) / 2.0) / 1000.0
     return foot_width, foot_depth
-
-def normalize_vec(v, eps=1e-12):
-    v = np.asarray(v, dtype=float)
-    n = np.linalg.norm(v)
-    if n < eps:
-        raise ValueError(f"Cannot normalize near-zero vector: {v}")
-    return v / n
-def set_joint_axis_in_world(robot, joint_name: str, desired_world_axis) -> None:
-    desired_world_axis = normalize_vec(np.asarray(desired_world_axis, dtype=float))
-    links, joints, _, _, root_link = build_tree(robot)
-
-    if joint_name not in joints:
-        raise KeyError(f"Joint '{joint_name}' not found in robot.")
-
-    world_T = compute_world_transforms(robot)
-    joint = joints[joint_name]
-    parent_link = joint.find("parent").get("link")
-    T_world_parent = world_T[parent_link]
-    T_parent_joint = origin_to_transform(joint.find("origin"))
-    R_world_joint = (T_world_parent @ T_parent_joint)[:3, :3]
-
-    axis_local = R_world_joint.T @ desired_world_axis
-    axis_local = axis_local / np.linalg.norm(axis_local)
-
-    axis_elem = joint.find("axis")
-    if axis_elem is None:
-        axis_elem = ET.SubElement(joint, "axis")
-    axis_elem.set("xyz", f"{axis_local[0]:.12g} {axis_local[1]:.12g} {axis_local[2]:.12g}")
-
 
 def set_box_size_for_link(link_elem: ET._Element,
                           width: float,
@@ -288,70 +208,11 @@ def link_inertia_in_anchor_frame(link_elem, T_anchor_link: np.ndarray) -> Inerti
 # ---------------------------------------------------------------------
 # XML / graph helpers
 # ---------------------------------------------------------------------
-def indent(elem, level: int = 0) -> None:
-    i = "\n" + level * "  "
-    if len(elem):
-        if not elem.text or not elem.text.strip():
-            elem.text = i + "  "
-        for child in elem:
-            indent(child, level + 1)
-        if not child.tail or not child.tail.strip():
-            child.tail = i
-    if level and (not elem.tail or not elem.tail.strip()):
-        elem.tail = i
-
-
 def parse_urdf(path: Path):
     parser = ET.XMLParser(remove_blank_text=True, recover=True)
     tree = ET.parse(str(path), parser)
     root = tree.getroot()
     return tree, root
-
-
-def get_links_and_joints(robot) -> Tuple[Dict[str, ET._Element], Dict[str, ET._Element]]:
-    links = {link.get("name"): link for link in robot.findall("link")}
-    joints = {joint.get("name"): joint for joint in robot.findall("joint")}
-    return links, joints
-
-
-def build_tree(robot):
-    links, joints = get_links_and_joints(robot)
-    parent_joint_of_link: Dict[str, Optional[str]] = {name: None for name in links}
-    child_joints_of_link: Dict[str, List[str]] = {name: [] for name in links}
-
-    for joint in robot.findall("joint"):
-        parent = joint.find("parent").get("link")
-        child = joint.find("child").get("link")
-        name = joint.get("name")
-        child_joints_of_link[parent].append(name)
-        parent_joint_of_link[child] = name
-
-    root_links = [name for name, pj in parent_joint_of_link.items() if pj is None]
-    if len(root_links) != 1:
-        raise RuntimeError(f"Expected exactly one root link, got: {root_links}")
-
-    return links, joints, parent_joint_of_link, child_joints_of_link, root_links[0]
-
-
-def joint_transform_at_zero(joint_elem) -> np.ndarray:
-    # At q=0, every joint contributes only its URDF origin.
-    return origin_to_transform(joint_elem.find("origin"))
-
-
-def compute_world_transforms(robot) -> Dict[str, np.ndarray]:
-    links, joints, parent_joint_of_link, child_joints_of_link, root_link = build_tree(robot)
-    world_T = {root_link: np.eye(4)}
-
-    stack = [root_link]
-    while stack:
-        parent = stack.pop()
-        T_parent = world_T[parent]
-        for joint_name in child_joints_of_link[parent]:
-            joint = joints[joint_name]
-            child = joint.find("child").get("link")
-            world_T[child] = T_parent @ joint_transform_at_zero(joint)
-            stack.append(child)
-    return world_T
 
 
 def path_links_and_joints(robot, target_link: str) -> Tuple[List[str], List[str]]:
