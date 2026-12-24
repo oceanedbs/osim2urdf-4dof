@@ -30,8 +30,8 @@ def rpy_to_matrix(rpy) -> np.ndarray:
 
 def matrix_to_rpy(R) -> np.ndarray:
     R = np.asarray(R, dtype=float)
-    sy = -R[2, 0]
-    cy = np.sqrt(max(0.0, 1.0 - sy * sy))
+    sy = float(np.clip(-R[2, 0], -1.0, 1.0))  # rounding can push |sin(pitch)| past 1
+    cy = np.sqrt(1.0 - sy * sy)
 
     if cy > 1e-9:
         r = np.arctan2(R[2, 1], R[2, 2])
