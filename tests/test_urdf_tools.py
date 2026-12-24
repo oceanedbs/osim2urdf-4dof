@@ -2,7 +2,6 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
-from lxml import etree
 
 from osim2urdf.axes import align_joint_axes
 from osim2urdf.transforms import origin_to_transform
@@ -20,9 +19,8 @@ def chain():
     )
 
 
-@pytest.mark.parametrize("parse", [ET.fromstring, lambda s: etree.fromstring(s.encode())])
-def test_world_transforms_compose_origins(parse):
-    r = parse(chain())
+def test_world_transforms_compose_origins():
+    r = ET.fromstring(chain())
     W = compute_world_transforms(r)
     np.testing.assert_allclose(W["a"][:3, 3], [1, 0, 0], atol=1e-15)
     # j2 moves 1 m along a's x axis, which points along world y

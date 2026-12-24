@@ -1,7 +1,4 @@
-"""URDF tree helpers shared by every step.
-
-Work with both xml.etree.ElementTree and lxml.etree elements.
-"""
+"""URDF tree helpers shared by every step (xml.etree.ElementTree elements)."""
 from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple

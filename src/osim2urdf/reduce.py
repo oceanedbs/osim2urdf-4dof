@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 import numpy as np
-from lxml import etree as ET
+import xml.etree.ElementTree as ET
 
 from .transforms import matrix_to_rpy, normalize_vec, origin_to_transform, rpy_to_matrix, transform_to_xyz_rpy
 from .config import Config, load_config
@@ -43,7 +43,7 @@ def parallel_axis_matrix(p: np.ndarray) -> np.ndarray:
     return (p @ p) * np.eye(3) - np.outer(p, p)
 
 
-def ensure_origin(elem) -> ET._Element:
+def ensure_origin(elem) -> ET.Element:
     origin = elem.find("origin")
     if origin is None:
         origin = ET.SubElement(elem, "origin")
@@ -52,7 +52,7 @@ def ensure_origin(elem) -> ET._Element:
     return origin
 
 
-def ensure_inertial(link_elem) -> ET._Element:
+def ensure_inertial(link_elem) -> ET.Element:
     inertial = link_elem.find("inertial")
     if inertial is None:
         inertial = ET.SubElement(link_elem, "inertial")
@@ -103,7 +103,7 @@ def compute_foot_base_of_support_from_csv(csv_path: str) -> Tuple[float, float]:
     foot_depth = float((depth_left.mean() + depth_right.mean()) / 2.0) / 1000.0
     return foot_width, foot_depth
 
-def set_box_size_for_link(link_elem: ET._Element,
+def set_box_size_for_link(link_elem: ET.Element,
                           width: float,
                           length: float,
                           height: Optional[float] = None) -> None:
@@ -213,8 +213,7 @@ def link_inertia_in_anchor_frame(link_elem, T_anchor_link: np.ndarray) -> Inerti
 # XML / graph helpers
 # ---------------------------------------------------------------------
 def parse_urdf(path: Path):
-    parser = ET.XMLParser(remove_blank_text=True, recover=True)
-    tree = ET.parse(str(path), parser)
+    tree = ET.parse(str(path))
     root = tree.getroot()
     return tree, root
 
@@ -244,7 +243,7 @@ def path_links_and_joints(robot, target_link: str) -> Tuple[List[str], List[str]
 
 def subtree_links_from(link_name: str,
                        child_joints_of_link: Dict[str, List[str]],
-                       joints: Dict[str, ET._Element]) -> List[str]:
+                       joints: Dict[str, ET.Element]) -> List[str]:
     out = []
     stack = [link_name]
     while stack:
@@ -261,7 +260,7 @@ def remove_children_by_tag(elem, tag: str) -> None:
         elem.remove(child)
 
 
-def make_fixed_joint_copy(joint_elem: ET._Element) -> ET._Element:
+def make_fixed_joint_copy(joint_elem: ET.Element) -> ET.Element:
     joint = copy.deepcopy(joint_elem)
     joint.set("type", "fixed")
     remove_children_by_tag(joint, "axis")
@@ -273,11 +272,11 @@ def make_fixed_joint_copy(joint_elem: ET._Element) -> ET._Element:
     return joint
 
 
-def make_link(name: str) -> ET._Element:
+def make_link(name: str) -> ET.Element:
     return ET.Element("link", {"name": name})
 
 
-def set_link_inertial_from_aggregate(link_elem: ET._Element, agg: InertiaAggregate, inertial_origin: Optional[np.ndarray] = None) -> None:
+def set_link_inertial_from_aggregate(link_elem: ET.Element, agg: InertiaAggregate, inertial_origin: Optional[np.ndarray] = None) -> None:
     mass, com, I_com = agg.to_com_inertia()
     if inertial_origin is None:
         inertial_origin = com
@@ -299,7 +298,7 @@ def set_link_inertial_from_aggregate(link_elem: ET._Element, agg: InertiaAggrega
     inertia_elem.set("iyz", f"{I_com[1, 2]:.12g}")
 
 
-def make_fixed_joint(name: str, parent_link: str, child_link: str, xyz=(0.0, 0.0, 0.0), rpy=(0.0, 0.0, 0.0)) -> ET._Element:
+def make_fixed_joint(name: str, parent_link: str, child_link: str, xyz=(0.0, 0.0, 0.0), rpy=(0.0, 0.0, 0.0)) -> ET.Element:
     joint = ET.Element("joint", {"name": name, "type": "fixed"})
     ET.SubElement(joint, "parent", {"link": parent_link})
     ET.SubElement(joint, "child", {"link": child_link})
@@ -309,7 +308,7 @@ def make_fixed_joint(name: str, parent_link: str, child_link: str, xyz=(0.0, 0.0
     })
     return joint
 
-def update_link_inertial(link_elem: ET._Element, agg: InertiaAggregate) -> None:
+def update_link_inertial(link_elem: ET.Element, agg: InertiaAggregate) -> None:
     mass, com, I_com = agg.to_com_inertia()
     inertial = ensure_inertial(link_elem)
     origin = ensure_origin(inertial)
@@ -494,7 +493,7 @@ def reduce_urdf(
 
     indent(new_robot)
     out_tree = ET.ElementTree(new_robot)
-    out_tree.write(str(output_urdf), encoding="utf-8", xml_declaration=True, pretty_print=True)
+    out_tree.write(str(output_urdf), encoding="utf-8", xml_declaration=True)
 
     print(f"[OK] Wrote reduced URDF: {output_urdf}")
     print(f"[INFO] Root link: {root_link}")
