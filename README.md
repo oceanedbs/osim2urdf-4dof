@@ -102,25 +102,26 @@ this is the foot (calcn, plus the toes lumped into it in the 4-DoF model,
 
 ## Modelling choices
 
-These are deliberate simplifications. Check that they suit your use:
+The reduced model makes these choices (all set in the config):
 
-- **Femur on the pelvis COM.** `centre_femur_on_pelvis_com` (default `true`)
-  moves the femur frame, and the leg below it, to the pelvis centre of mass in
-  the sagittal plane. In the Rajagopal model this puts the leg 7.07 cm behind
-  the hip joint centre and moves the whole-body COM 2.9 cm backward relative
-  to the pelvis. Set it to `false` to keep the leg under the hip joint centre.
+- **Leg centred on the pelvis COM.** `centre_femur_on_pelvis_com` (default
+  `true`) places the femur frame, and the leg below it, under the pelvis
+  centre of mass in the sagittal plane. In the Rajagopal model this puts the
+  leg 7.07 cm behind the hip joint centre and moves the whole-body COM 2.9 cm
+  backward relative to the pelvis. Set it to `false` to keep the leg under the
+  hip joint centre.
 - **One leg for two.** The merged leg follows the right leg's structure, with
   left/right joint origins averaged and left + right masses summed.
-- **Removed and hidden bodies.** The patellae are removed (0.17 kg). The ulnae
-  stay in the arm chains for kinematics but get a near-zero mass (1.2 kg less
-  in total). The converter's intermediate frames carry 1e-9 kg each so physics
-  engines accept them.
-- **Upper-body split.** With `com_split: true` the lumped upper body hangs on
-  `pelvis -> torso_lower -> com_point -> torso_upper`. The `com_point` offset is
-  taken along the pelvis z axis, which is the left-right axis in OpenSim models,
-  so the `torso_upper` frame sits at the pelvis origin; the upper-body COM is
-  carried by its inertial origin. Mass properties are correct, but the frame
-  itself does not mark the upper-body COM.
+- **Removed bodies.** The patellae are removed (0.17 kg), so the model is that
+  much lighter than the OpenSim model. Links listed in `hidden_bodies` (none by
+  default) keep their joints but become invisible and near-massless. The
+  converter's intermediate frames carry 1e-9 kg each so that physics engines
+  accept them.
+- **Upper body at its COM.** With `com_split: true` the lumped upper body
+  (trunk, head, arms) hangs on `pelvis -> torso_lower -> com_point ->
+  torso_upper`. The `com_point` frame lies on the vertical through the pelvis
+  origin, at the height of the upper-body COM; its horizontal offset is kept in
+  the inertial origin of `torso_upper`.
 - **Axis alignment.** `align_axes` sets joint axes to exact world directions at
   q = 0, replacing the slightly oblique OpenSim axes.
 
@@ -144,20 +145,12 @@ when it is installed. CI runs them on every push.
 
 If you use this software, please cite it (see [`CITATION.cff`](CITATION.cff);
 GitHub's "Cite this repository" button gives the formatted reference). Please
-also cite the OpenSim model you start from; for the Rajagopal family:
+also cite the OpenSim model you start from; for the Rajagopal model:
 
-- Rajagopal A., Dembia C.L., DeMers M.S., Delp D.D., Hicks J.L., Delp S.L. (2016).
-  Full-body musculoskeletal model for muscle-driven simulation of human gait.
-  *IEEE Transactions on Biomedical Engineering*.
-  [doi:10.1109/TBME.2016.2586891](https://doi.org/10.1109/TBME.2016.2586891)
-- Lai A.K.M., Arnold A.S., Wakeling J.M. (2017). Why are antagonist muscles
-  co-activated in my simulation? A musculoskeletal model for analysing human
-  locomotor tasks. *Annals of Biomedical Engineering*.
-  [doi:10.1007/s10439-017-1920-7](https://doi.org/10.1007/s10439-017-1920-7)
-- Uhlrich S.D., Jackson R.W., Seth A., Kolesar J.A., Delp S.L. (2022). Muscle
-  coordination retraining inspired by musculoskeletal simulations reduces knee
-  contact force. *Scientific Reports*.
-  [doi:10.1038/s41598-022-13386-9](https://doi.org/10.1038/s41598-022-13386-9)
+> Rajagopal A., Dembia C.L., DeMers M.S., Delp D.D., Hicks J.L., Delp S.L. (2016).
+> Full-body musculoskeletal model for muscle-driven simulation of human gait.
+> *IEEE Transactions on Biomedical Engineering*.
+> [doi:10.1109/TBME.2016.2586891](https://doi.org/10.1109/TBME.2016.2586891)
 
 ## Licence
 

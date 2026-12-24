@@ -2,10 +2,9 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "osim2urdf: subject-specific 4-DoF URDF models from scaled OpenSim models"
 type: software
-# TODO before the first release: replace with given-names / family-names,
-# affiliation and ORCID of each author.
 authors:
-  - alias: oceanedbs
+  - given-names: Océane
+    family-names: Dubois
 license: Apache-2.0
 repository-code: "https://github.com/oceanedbs/osim2urdf-4dof"
 version: 0.1.0

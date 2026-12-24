@@ -9,7 +9,7 @@ description = "Convert a scaled OpenSim model into a reduced, subject-specific 4
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{ name = "oceanedbs" }]
+authors = [{ name = "Océane Dubois" }]
 requires-python = ">=3.10"
 keywords = ["OpenSim", "URDF", "biomechanics", "musculoskeletal model", "pinocchio", "model reduction"]
 classifiers = [
