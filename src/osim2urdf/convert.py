@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from .transforms import invert_transform, rpy_to_matrix, transform_from_xyz_rpy, transform_to_xyz_rpy
+from .meshes import MeshDirs, as_mesh_dirs, find_mesh
 from .urdf_tools import indent
 
 # -----------------------------------------------------------------------------
@@ -720,14 +721,15 @@ def add_inertial(link_elem: ET.Element, body: Body) -> None:
     )
 
 
-def add_visual_and_collision(link_elem: ET.Element, body: Body, mesh_dir: Optional[Path]) -> None:
+def add_visual_and_collision(link_elem: ET.Element, body: Body, mesh_dir: MeshDirs) -> None:
     if not body.visuals:
         return
 
+    mesh_dirs = as_mesh_dirs(mesh_dir)
     for i, vis in enumerate(body.visuals):
         resolved_mesh = vis.mesh_file
-        if mesh_dir is not None:
-            resolved_mesh = str((mesh_dir / Path(vis.mesh_file).name).as_posix())
+        if mesh_dirs:
+            resolved_mesh = str(find_mesh(vis.mesh_file, mesh_dirs).as_posix())
 
         # Visual
         visual = ET.SubElement(link_elem, "visual")
@@ -782,7 +784,7 @@ def add_visual_and_collision(link_elem: ET.Element, body: Body, mesh_dir: Option
         )
 
 
-def add_link(robot: ET.Element, body: Body, mesh_dir: Optional[Path]) -> None:
+def add_link(robot: ET.Element, body: Body, mesh_dir: MeshDirs) -> None:
     link_elem = ET.SubElement(robot, "link", {"name": body.name})
     add_inertial(link_elem, body)
     add_visual_and_collision(link_elem, body, mesh_dir)
@@ -851,7 +853,7 @@ def write_urdf(
     bodies: Dict[str, Body],
     joints: List[Joint],
     urdf_path: Path,
-    mesh_dir: Optional[Path] = None,
+    mesh_dir: MeshDirs = None,
     root_link_name: str = "pelvis",
 ) -> None:
     robot = ET.Element("robot", {"name": model_name})
@@ -1094,11 +1096,15 @@ def summarize_model(model_name: str, bodies: Dict[str, Body], joints: List[Joint
 # Public entry point (was main() in 10_osim_to_urdf.py)
 # -----------------------------------------------------------------------------
 
-def osim_to_urdf(input_model, output_model, mesh_dir=None) -> Path:
-    """Convert an OpenSim .osim model into a full-body URDF."""
+def osim_to_urdf(input_model, output_model, mesh_dir: MeshDirs = None) -> Path:
+    """Convert an OpenSim .osim model into a full-body URDF.
+
+    ``mesh_dir``: one folder or a list of folders searched for the .vtp
+    meshes, in order (e.g. the model's Geometry folder, then a shared one).
+    """
     input_model = Path(input_model)
     output_model = Path(output_model)
-    mesh_dir = Path(mesh_dir) if mesh_dir else None
+    mesh_dir = as_mesh_dirs(mesh_dir)
 
     model_name, bodies, joints = parse_opensim_model(input_model)
     summarize_model(model_name, bodies, joints)

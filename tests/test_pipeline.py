@@ -29,6 +29,14 @@ def test_every_output_is_finite(pipeline_outputs):
         assert "nan" not in text and "inf" not in text.replace("inertia", "").replace("inertial", ""), path.name
 
 
+def test_every_mesh_became_a_box(pipeline_outputs):
+    """Fails when a mesh folder is missing (see OSIM2URDF_TEST_GEOMETRY)."""
+    _, files = pipeline_outputs
+    r = ET.parse(files["foot_base_boxes"]).getroot()
+    meshes = [m.get("filename") for m in r.iter("mesh")]
+    assert meshes == []
+
+
 def test_conversion_keeps_total_mass(pipeline_outputs):
     model, files = pipeline_outputs
     assert sum(real_masses(files["full"]).values()) == pytest.approx(osim_total_mass(model), rel=1e-12)

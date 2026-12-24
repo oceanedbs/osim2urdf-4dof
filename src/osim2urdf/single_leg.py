@@ -30,31 +30,36 @@ from __future__ import annotations
 
 import copy
 import re
+import warnings
 import xml.etree.ElementTree as ET
 from pathlib import Path
 import numpy as np
 
 from .transforms import matrix_to_rpy, origin_to_transform, rpy_to_matrix
 from .config import Config, LegNames, load_config
+from .meshes import MeshDirs, as_mesh_dirs, find_mesh
 from .urdf_tools import indent
 
-def resolve_mesh_path(filename: str, mesh_dir: Path) -> Path:
+def resolve_mesh_path(filename: str, mesh_dirs) -> Path:
     """
     Resolve URDF mesh filename to an actual file path.
     Handles:
       - absolute paths
-      - relative paths
-      - package:// paths (treated as relative to mesh_dir root)
+      - relative and package:// paths (searched in the mesh folders, in order)
     """
     if filename.startswith("package://"):
-        rel = filename[len("package://"):]
-        return (mesh_dir / rel).resolve()
+        filename = filename[len("package://"):]
 
     p = Path(filename)
     if p.is_absolute():
         return p
 
-    return (mesh_dir / filename).resolve()
+    mesh_dirs = as_mesh_dirs(mesh_dirs)
+    for d in mesh_dirs:
+        if (d / filename).is_file():
+            return (d / filename).resolve()
+    found = find_mesh(filename, mesh_dirs)
+    return found.resolve() if found is not None else p
 
 def shift_origin_xyz(elem: ET.Element, offset):
     origin = elem.find("origin")
@@ -297,10 +302,12 @@ def get_box_and_center_from_vtp(vtp_path: Path, scale=(1.0, 1.0, 1.0), min_size=
     return (sx, sy, sz), center
 
 
-def convert_vtp_meshes_to_boxes(urdf_in, urdf_out, mesh_dir):
+def convert_vtp_meshes_to_boxes(urdf_in, urdf_out, mesh_dir: MeshDirs):
+    """Replace each .vtp mesh by its bounding box; return the meshes that failed."""
     urdf_in = Path(urdf_in)
     urdf_out = Path(urdf_out)
-    mesh_dir = Path(mesh_dir)
+    mesh_dir = as_mesh_dirs(mesh_dir)
+    failed = []
 
     tree = ET.parse(urdf_in)
     root = tree.getroot()
@@ -347,11 +354,21 @@ def convert_vtp_meshes_to_boxes(urdf_in, urdf_out, mesh_dir):
 
                 except Exception as e:
                     n_failed += 1
+                    failed.append(filename)
                     print(f"[FAIL] {link.get('name')} {tag}: {filename} ({e})")
 
     tree.write(urdf_out, encoding="utf-8", xml_declaration=True)
     print(f"\nSaved: {urdf_out}")
     print(f"Replaced {n_replaced} mesh geometries, failed {n_failed}.")
+    if failed:
+        missing = sorted({Path(f).name for f in failed})
+        warnings.warn(
+            f"{n_failed} of {n_replaced + n_failed} meshes could not be turned into boxes and keep "
+            f"their mesh geometry ({len(missing)} files, e.g. {', '.join(missing[:5])}). "
+            "Add the folder that holds them with another --mesh-dir.",
+            stacklevel=2,
+        )
+    return failed
 def transform_to_origin(T, origin_elem):
     xyz = T[:3,3]
     rpy = matrix_to_rpy(T[:3,:3])
@@ -792,7 +809,7 @@ def create_centered_leg(
 def merge_legs(
     input_urdf,
     output_urdf,
-    mesh_dir=None,
+    mesh_dir: MeshDirs = None,
     config: Config | None = None,
     lateral_axis: str | None = None,
     keep_one_leg_mass: bool | None = None,
@@ -810,7 +827,7 @@ def merge_legs(
     """
     input_urdf = Path(input_urdf)
     output_urdf = Path(output_urdf)
-    mesh_dir = Path(mesh_dir) if mesh_dir else None
+    mesh_dir = as_mesh_dirs(mesh_dir)
     if config is None:
         config = load_config()
     cfg = config.single_leg

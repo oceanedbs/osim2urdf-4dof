@@ -14,10 +14,13 @@ def run(osim_path, out_dir, mesh_dir, markers_csv=None, name: str | None = None,
         config: Config | str | Path | None = None) -> dict:
     """Run every step and return the paths of all files written.
 
+    ``mesh_dir`` is one folder or a list of folders searched for the .vtp
+    meshes, in order.
+
     Output files in ``out_dir`` (``name`` defaults to the .osim stem without
     a trailing ``_scaled``). ``config`` is a Config, a YAML path or a built-in
     config name (default: rajagopal_4dof):
-      <name>_scaled.urdf                      full-body URDF
+      <name>_full.urdf                        full-body URDF
       <name>_single_leg.urdf                  single centred leg
       <name>_single_leg_foot_base.urdf        re-rooted at the foot, z-up
       <name>_single_leg_foot_base_boxes.urdf  same, meshes as boxes
@@ -32,7 +35,7 @@ def run(osim_path, out_dir, mesh_dir, markers_csv=None, name: str | None = None,
     if not isinstance(config, Config):
         config = load_config(config)
 
-    full = osim_to_urdf(osim_path, out_dir / f"{name}_scaled.urdf", mesh_dir=mesh_dir)
+    full = osim_to_urdf(osim_path, out_dir / f"{name}_full.urdf", mesh_dir=mesh_dir)
     legs = merge_legs(full, out_dir / f"{name}_single_leg.urdf", mesh_dir=mesh_dir, config=config)
     no_aligned = reduce_urdf(
         legs["foot_base_boxes"],

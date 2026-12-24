@@ -5,6 +5,7 @@ import argparse
 from pathlib import Path
 
 
+MESH_HELP = "OpenSim Geometry folder; repeat to search several folders in order"
 CONFIG_HELP = "YAML model config, or a built-in name (default: rajagopal_4dof)"
 
 
@@ -15,12 +16,12 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("convert", help="OpenSim .osim -> full-body URDF")
     c.add_argument("input_model", type=Path)
     c.add_argument("output_model", type=Path)
-    c.add_argument("--mesh-dir", type=Path, required=True, help="OpenSim Geometry folder")
+    c.add_argument("--mesh-dir", type=Path, required=True, action="append", help=MESH_HELP)
 
     s = sub.add_parser("single-leg", help="merge L/R legs into one centred leg, re-root at the foot")
     s.add_argument("input_urdf", type=Path)
     s.add_argument("output_urdf", type=Path)
-    s.add_argument("--mesh-dir", type=Path, required=True, help="OpenSim Geometry folder")
+    s.add_argument("--mesh-dir", type=Path, required=True, action="append", help=MESH_HELP)
     s.add_argument("--config", default=None, help=CONFIG_HELP)
     s.add_argument("--lateral-axis", choices=["x", "y", "z"], default=None,
                    help="Left-right axis of the input URDF (overrides the config).")
@@ -57,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     f = sub.add_parser("run", help="full pipeline .osim -> 4-DoF URDF")
     f.add_argument("osim", type=Path)
     f.add_argument("out_dir", type=Path)
-    f.add_argument("--mesh-dir", type=Path, required=True, help="OpenSim Geometry folder")
+    f.add_argument("--mesh-dir", type=Path, required=True, action="append", help=MESH_HELP)
     f.add_argument("--markers-csv", type=Path, default=None)
     f.add_argument("--config", default=None, help=CONFIG_HELP)
     f.add_argument("--name", default=None, help="Prefix of output files (default: .osim stem)")

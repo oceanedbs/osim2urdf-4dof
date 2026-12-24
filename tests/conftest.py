@@ -2,8 +2,10 @@
 
 Integration tests run the whole pipeline on a real OpenSim model. They are
 skipped unless OSIM2URDF_TEST_MODEL points to RajagopalLaiUhlrich2023.osim
-(shipped with OpenSim 4.x under Models/Rajagopal). OSIM2URDF_TEST_GEOMETRY
-defaults to the Geometry folder next to it.
+(shipped with OpenSim 4.x under Models/Rajagopal, and in the opensim-models
+repository). OSIM2URDF_TEST_GEOMETRY lists the mesh folders, separated by
+os.pathsep (":" on Linux/macOS); by default the Geometry folder next to the
+model, then the shared Geometry folder two levels up (opensim-models layout).
 """
 from __future__ import annotations
 
@@ -101,9 +103,13 @@ def opensim_model():
     if not model or not Path(model).is_file():
         pytest.skip("set OSIM2URDF_TEST_MODEL to RajagopalLaiUhlrich2023.osim to run integration tests")
     model = Path(model)
-    geometry = Path(os.environ.get("OSIM2URDF_TEST_GEOMETRY", model.parent / "Geometry"))
-    if not geometry.is_dir():
-        pytest.skip(f"OpenSim Geometry folder not found: {geometry}")
+    if "OSIM2URDF_TEST_GEOMETRY" in os.environ:
+        geometry = [Path(d) for d in os.environ["OSIM2URDF_TEST_GEOMETRY"].split(os.pathsep) if d]
+    else:
+        geometry = [d for d in (model.parent / "Geometry", model.parents[2] / "Geometry") if d.is_dir()]
+    missing = [d for d in geometry if not d.is_dir()]
+    if not geometry or missing:
+        pytest.skip(f"OpenSim Geometry folder(s) not found: {missing or 'none given'}")
     return model, geometry
 
 
