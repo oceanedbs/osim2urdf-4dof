@@ -1,0 +1,11 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+# never commit participant data or generated models
+*.osim
+*.trc
+*.c3d
+*.csv
+out/

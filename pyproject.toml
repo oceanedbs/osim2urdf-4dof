@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "osim2urdf"
+version = "0.1.0.dev0"
+description = "Convert a scaled OpenSim model into a reduced, subject-specific 4-DoF URDF"
+readme = "README.md"
+requires-python = ">=3.10"
+# Step 1: every dependency the original scripts import at module level.
+# pyvista / pandas become optional extras in step 2.
+dependencies = ["numpy", "lxml", "pandas", "pyvista"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+osim2urdf = "osim2urdf.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
