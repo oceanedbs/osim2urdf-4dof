@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy", "lxml", "pyyaml"]
 
+[project.urls]
+Repository = "https://github.com/oceanedbs/osim2urdf-4dof"
+
 [project.optional-dependencies]
 meshes = ["pyvista"]    # .vtp meshes -> collision boxes (single-leg step)
 markers = ["pandas"]   # foot support box from a markers CSV (reduce step)
@@ -24,3 +27,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 osim2urdf = ["configs/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]

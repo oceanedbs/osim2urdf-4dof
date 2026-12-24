@@ -49,6 +49,11 @@ def build_parser() -> argparse.ArgumentParser:
     k.add_argument("osim", type=Path)
     k.add_argument("urdf", type=Path)
 
+    m = sub.add_parser("check", help="mass and COM of an .osim and URDFs (common reference link)")
+    m.add_argument("osim", type=Path)
+    m.add_argument("urdfs", type=Path, nargs="+")
+    m.add_argument("--ref-link", default="pelvis", help="frame the COM is expressed in (default: pelvis)")
+
     f = sub.add_parser("run", help="full pipeline .osim -> 4-DoF URDF")
     f.add_argument("osim", type=Path)
     f.add_argument("out_dir", type=Path)
@@ -85,6 +90,9 @@ def main(argv=None) -> None:
     elif args.command == "compare":
         from .validation.compare_joints import main as compare
         compare(str(args.osim), str(args.urdf))
+    elif args.command == "check":
+        from .validation.mass_com import report
+        print(report(args.osim, args.urdfs, ref_link=args.ref_link))
     elif args.command == "run":
         from .pipeline import run
         run(args.osim, args.out_dir, mesh_dir=args.mesh_dir,
