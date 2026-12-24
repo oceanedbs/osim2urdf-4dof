@@ -27,7 +27,6 @@ import copy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
-import pandas as pd
 import numpy as np
 from lxml import etree as ET
 
@@ -84,6 +83,10 @@ def compute_foot_base_of_support_from_csv(csv_path: str) -> Tuple[float, float]:
     foot_depth : float
         Mean anteroposterior depth, averaged over left and right foot [m]
     """
+    try:
+        import pandas as pd
+    except ImportError as e:
+        raise ImportError("Reading a markers CSV needs pandas: pip install 'osim2urdf[markers]'") from e
     df = pd.read_csv(csv_path)
 
     required_cols = ["LMT5.X", "RMT5.X", "LCAL.Y", "LTOE.Y", "RCAL.Y", "RTOE.Y"]

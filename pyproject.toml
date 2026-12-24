@@ -8,11 +8,12 @@ version = "0.1.0.dev0"
 description = "Convert a scaled OpenSim model into a reduced, subject-specific 4-DoF URDF"
 readme = "README.md"
 requires-python = ">=3.10"
-# Step 1: every dependency the original scripts import at module level.
-# pyvista / pandas become optional extras in step 2.
-dependencies = ["numpy", "lxml", "pandas", "pyvista"]
+dependencies = ["numpy", "lxml"]
 
 [project.optional-dependencies]
+meshes = ["pyvista"]    # .vtp meshes -> collision boxes (single-leg step)
+markers = ["pandas"]   # foot support box from a markers CSV (reduce step)
+all = ["pyvista", "pandas"]
 test = ["pytest"]
 
 [project.scripts]

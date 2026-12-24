@@ -33,7 +33,6 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 import numpy as np
-import pyvista as pv
 
 from .transforms import matrix_to_rpy, origin_to_transform, rpy_to_matrix
 from .urdf_tools import indent
@@ -389,6 +388,10 @@ def get_box_and_center_from_vtp(vtp_path: Path, scale=(1.0, 1.0, 1.0), min_size=
 
     The returned center must be added to the existing visual/collision origin.
     """
+    try:
+        import pyvista as pv
+    except ImportError as e:
+        raise ImportError("Converting .vtp meshes to boxes needs pyvista: pip install 'osim2urdf[meshes]'") from e
     mesh = pv.read(str(vtp_path))
 
     # Work on a copy so we do not modify the original object in-place
@@ -913,12 +916,13 @@ def recenter_all_local_origins(link: ET.Element, lateral_index: int) -> None:
 
 def create_centered_leg(
     robot: ET.Element,
+    original: ET.Element,
     combine_masses: bool = True,
     lateral_index: int = 2,
 ) -> None:
     # 1) Create centered physical links from right-side links.
     for right_name in RIGHT_LEG_LINKS_IN_ORDER:
-        right_link = find_link(robot_backup, right_name)
+        right_link = find_link(original, right_name)
         if right_link is None:
             raise ValueError(f"Missing expected link: {right_name}")
 
@@ -932,7 +936,7 @@ def create_centered_leg(
         # For actual body links, merge left+right inertial properties if requested.
         if right_name in [f"{b}_r" for b in LEG_LINK_BASES]:
             left_name = right_name[:-1] + "l"
-            left_link = find_link(robot_backup, left_name)
+            left_link = find_link(original, left_name)
             if left_link is None:
                 raise ValueError(f"Missing expected link: {left_name}")
             combine_inertial_properties(
@@ -945,7 +949,7 @@ def create_centered_leg(
 
     # 2) Create centered joints from right-side joints.
     for right_name in RIGHT_LEG_JOINTS_IN_ORDER:
-        right_joint = find_joint(robot_backup, right_name)
+        right_joint = find_joint(original, right_name)
         if right_joint is None:
             raise ValueError(f"Missing expected joint: {right_name}")
 
@@ -954,7 +958,7 @@ def create_centered_leg(
         rename_link_references(new_joint)
 
         left_name = LEFT_MATCHING_JOINT.get(right_name)
-        left_joint = find_joint(robot_backup, left_name) if left_name else None
+        left_joint = find_joint(original, left_name) if left_name else None
 
         if left_joint is not None:
             average_joint_origin_from_right_left(
@@ -997,13 +1001,13 @@ def merge_legs(
 
     # Keep a full backup tree so we can still access the original leg elements
     # after removing them from the output tree.
-    global robot_backup
-    robot_backup = copy.deepcopy(robot)
+    original = copy.deepcopy(robot)
     remove_leg_elements(robot)
     remove_ground_pelvis_and_world_elements(robot)
     remove_patella_elements(robot)
     create_centered_leg(
         robot,
+        original,
         combine_masses=not keep_one_leg_mass,
         lateral_index=lateral_index,
     )
