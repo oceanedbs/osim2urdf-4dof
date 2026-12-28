@@ -46,6 +46,13 @@ def matrix_to_rpy(R) -> np.ndarray:
     return np.array([r, p, y], dtype=float)
 
 
+def axis_angle_to_matrix(axis, angle: float) -> np.ndarray:
+    """Rotation of ``angle`` [rad] about ``axis`` (Rodrigues' formula)."""
+    x, y, z = normalize_vec(axis)
+    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]], dtype=float)
+    return np.eye(3) + np.sin(angle) * K + (1 - np.cos(angle)) * K @ K
+
+
 def transform_from_xyz_rpy(xyz, rpy) -> np.ndarray:
     T = np.eye(4)
     T[:3, :3] = rpy_to_matrix(rpy)

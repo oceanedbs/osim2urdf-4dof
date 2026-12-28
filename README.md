@@ -32,7 +32,8 @@ pip install -e ".[all]"
 
 The core needs only numpy and pyyaml. The extras add pyvista (`[meshes]`,
 needed to turn the `.vtp` meshes into boxes), pandas (`[markers]`, for
-`--markers-csv`) and matplotlib (`[plots]`, for `plot-com`).
+`--markers-csv`) and matplotlib (`[plots]`, for `plot-com`
+and `plot-com-angles`).
 
 ## Quick start
 
@@ -118,6 +119,25 @@ Only the single-leg step moves the COM: 0.6 cm backward relative to the pelvis,
 and 0.9 cm forward relative to the ankle, from 2.3 cm to 1.5 cm
 behind it. With `centre_femur_on_pelvis_com: false` both shifts are below 0.1 mm
 (the COM is 1 mm higher, as the patellae are removed).
+
+The later steps only match at q = 0. To compare the models as they move:
+
+```bash
+osim2urdf plot-com-angles out/subject01_full.urdf out/subject01_single_leg_4dof_no_aligned.urdf \
+    out/subject01_single_leg_4dof.urdf --labels "full body" "not aligned" "final" -o angles.png
+```
+
+turns one joint at a time over a fixed foot (±20° by default, `--max-angle`).
+Positive angles tip the body forward or to the right in every model, whatever
+the sign of its joints. In a two-leg model both legs turn by the same angle in
+the same direction, and the COM is averaged over the two feet.
+
+![COM of the generic model against each joint angle](docs/com_angles.png)
+
+Without axis alignment, ankle flexion also moves the COM sideways (up to 4 cm at
+20°), because the merged leg keeps the oblique axes of the right leg. Alignment
+removes this, but eversion then moves the COM sideways about 11 % more than in
+the full-body model.
 
 ## Modelling choices
 

@@ -5,7 +5,7 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .transforms import normalize_vec, origin_to_transform
+from .transforms import axis_angle_to_matrix, normalize_vec, origin_to_transform
 
 
 def indent(elem, level: int = 0) -> None:
@@ -53,9 +53,22 @@ def joint_transform_at_zero(joint_elem) -> np.ndarray:
     return origin_to_transform(joint_elem.find("origin"))
 
 
-def compute_world_transforms(robot) -> Dict[str, np.ndarray]:
-    """World pose of every link frame at q=0."""
+def joint_axis(joint_elem) -> np.ndarray:
+    """<axis> of a joint, in the joint frame (URDF default: x)."""
+    axis = joint_elem.find("axis")
+    return np.array([float(v) for v in (axis.get("xyz") if axis is not None else "1 0 0").split()])
+
+
+def compute_world_transforms(robot, q: Optional[Dict[str, float]] = None) -> Dict[str, np.ndarray]:
+    """World pose of every link frame.
+
+    ``q`` gives the angle [rad] of revolute joints by name; the others are at 0.
+    """
     links, joints, parent_joint_of_link, child_joints_of_link, root_link = build_tree(robot)
+    q = q or {}
+    for name in q:
+        if name not in joints or joints[name].get("type") not in ("revolute", "continuous"):
+            raise ValueError(f"'{name}' is not a revolute joint of the model")
     world_T = {root_link: np.eye(4)}
 
     stack = [root_link]
@@ -65,7 +78,10 @@ def compute_world_transforms(robot) -> Dict[str, np.ndarray]:
         for joint_name in child_joints_of_link[parent]:
             joint = joints[joint_name]
             child = joint.find("child").get("link")
-            world_T[child] = T_parent @ joint_transform_at_zero(joint)
+            T = T_parent @ joint_transform_at_zero(joint)
+            if joint_name in q:
+                T[:3, :3] = T[:3, :3] @ axis_angle_to_matrix(joint_axis(joint), q[joint_name])
+            world_T[child] = T
             stack.append(child)
     return world_T
 

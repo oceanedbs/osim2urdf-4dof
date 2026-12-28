@@ -33,5 +33,9 @@ osim2urdf plot-com out/rajagopal_full.urdf out/rajagopal_single_leg.urdf \
   --labels "full body" "single leg" "foot base" "foot base, boxes" "4-DoF, not aligned" "4-DoF, final" \
   -o out/com_position.png
 
+osim2urdf plot-com-angles out/rajagopal_full.urdf out/rajagopal_single_leg_4dof_no_aligned.urdf \
+  out/rajagopal_single_leg_4dof.urdf --labels "full body" "4-DoF, not aligned" "4-DoF, final" \
+  -o out/com_angles.png
+
 echo
 echo "Final model: examples/out/rajagopal_single_leg_4dof.urdf (log: examples/out.log)"

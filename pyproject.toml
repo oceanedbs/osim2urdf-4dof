@@ -27,7 +27,7 @@ Issues = "https://github.com/oceanedbs/osim2urdf-4dof/issues"
 [project.optional-dependencies]
 meshes = ["pyvista"]    # .vtp meshes -> collision boxes (single-leg step)
 markers = ["pandas"]   # foot support box from a markers CSV (reduce step)
-plots = ["matplotlib>=3.6"]  # COM comparison figure (plot-com)
+plots = ["matplotlib>=3.6"]  # COM comparison figure (plot-com, plot-com-angles)
 all = ["pyvista", "pandas", "matplotlib>=3.6"]
 test = ["pytest"]
 

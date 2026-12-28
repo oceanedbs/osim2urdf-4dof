@@ -63,6 +63,14 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--ankle-links", nargs="+", default=None,
                    help="ankle = mean origin of those present (default: talus_c talus_r talus_l)")
 
+    h = sub.add_parser("plot-com-angles",
+                       help="plot the COM of several URDFs against each movable joint's angle")
+    h.add_argument("urdfs", type=Path, nargs="+")
+    h.add_argument("-o", "--output", type=Path, required=True, help="figure to write (.png, .pdf, .svg)")
+    h.add_argument("--labels", nargs="+", default=None, help="one label per URDF (default: file names)")
+    h.add_argument("--max-angle", type=float, default=20.0, help="sweep from -A to +A degrees (default: 20)")
+    h.add_argument("--config", default=None, help=CONFIG_HELP)
+
     f = sub.add_parser("run", help="full pipeline .osim -> 4-DoF URDF")
     f.add_argument("osim", type=Path)
     f.add_argument("out_dir", type=Path)
@@ -106,6 +114,10 @@ def main(argv=None) -> None:
         from .validation.plot_com import ANKLE_LINKS, plot_com
         print("Saved:", plot_com(args.urdfs, args.output, labels=args.labels, ref_link=args.ref_link,
                                  ankle_links=args.ankle_links or ANKLE_LINKS))
+    elif args.command == "plot-com-angles":
+        from .validation.plot_com_angles import plot_com_angles
+        print("Saved:", plot_com_angles(args.urdfs, args.output, labels=args.labels,
+                                        max_angle=args.max_angle, config=config))
     elif args.command == "run":
         from .pipeline import run
         run(args.osim, args.out_dir, mesh_dir=args.mesh_dir,
