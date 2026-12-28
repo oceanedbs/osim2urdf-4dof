@@ -27,5 +27,11 @@ osim2urdf run "$MODELS/Models/Rajagopal/RajagopalLaiUhlrich2023.osim" out \
 osim2urdf check "$MODELS/Models/Rajagopal/RajagopalLaiUhlrich2023.osim" \
   out/rajagopal_full.urdf out/rajagopal_single_leg.urdf out/rajagopal_single_leg_4dof.urdf
 
+osim2urdf plot-com out/rajagopal_full.urdf out/rajagopal_single_leg.urdf \
+  out/rajagopal_single_leg_foot_base.urdf out/rajagopal_single_leg_foot_base_boxes.urdf \
+  out/rajagopal_single_leg_4dof_no_aligned.urdf out/rajagopal_single_leg_4dof.urdf \
+  --labels "full body" "single leg" "foot base" "foot base, boxes" "4-DoF, not aligned" "4-DoF, final" \
+  -o out/com_position.png
+
 echo
 echo "Final model: examples/out/rajagopal_single_leg_4dof.urdf (log: examples/out.log)"

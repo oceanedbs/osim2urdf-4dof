@@ -55,6 +55,14 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("urdfs", type=Path, nargs="+")
     m.add_argument("--ref-link", default="pelvis", help="frame the COM is expressed in (default: pelvis)")
 
+    g = sub.add_parser("plot-com", help="plot the COM of several URDFs (first one = baseline)")
+    g.add_argument("urdfs", type=Path, nargs="+")
+    g.add_argument("-o", "--output", type=Path, required=True, help="figure to write (.png, .pdf, .svg)")
+    g.add_argument("--labels", nargs="+", default=None, help="one label per URDF (default: file names)")
+    g.add_argument("--ref-link", default="pelvis", help="frame the COM is expressed in (default: pelvis)")
+    g.add_argument("--ankle-links", nargs="+", default=None,
+                   help="ankle = mean origin of those present (default: talus_c talus_r talus_l)")
+
     f = sub.add_parser("run", help="full pipeline .osim -> 4-DoF URDF")
     f.add_argument("osim", type=Path)
     f.add_argument("out_dir", type=Path)
@@ -94,6 +102,10 @@ def main(argv=None) -> None:
     elif args.command == "check":
         from .validation.mass_com import report
         print(report(args.osim, args.urdfs, ref_link=args.ref_link))
+    elif args.command == "plot-com":
+        from .validation.plot_com import ANKLE_LINKS, plot_com
+        print("Saved:", plot_com(args.urdfs, args.output, labels=args.labels, ref_link=args.ref_link,
+                                 ankle_links=args.ankle_links or ANKLE_LINKS))
     elif args.command == "run":
         from .pipeline import run
         run(args.osim, args.out_dir, mesh_dir=args.mesh_dir,

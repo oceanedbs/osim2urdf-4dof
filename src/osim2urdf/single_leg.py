@@ -38,7 +38,7 @@ import numpy as np
 from .transforms import matrix_to_rpy, origin_to_transform, rpy_to_matrix
 from .config import Config, LegNames, load_config
 from .meshes import MeshDirs, as_mesh_dirs, find_mesh
-from .urdf_tools import indent
+from .urdf_tools import compute_world_transforms, indent
 
 def resolve_mesh_path(filename: str, mesh_dirs) -> Path:
     """
@@ -488,26 +488,49 @@ def average_right_and_mirrored_left_xyz(
     return xyz
 
 
-def average_joint_origin_from_right_left(
+def centred_joint_origins(original: ET.Element, names: LegNames, lateral_index: int) -> dict:
+    """Origin xyz of every centred-leg joint, keyed by right-side joint name.
+
+    Left and right joint positions at q = 0 are averaged and put on the sagittal
+    plane in the frame of the link that carries the leg (the pelvis), then
+    expressed in the parent frame of each joint. This cannot be done on the
+    local xyz: a joint's parent frame can be rotated, so that its lateral axis
+    points elsewhere (forward, for the last frame of walker_knee).
+    Joints keep the right-side orientation.
+    """
+    world_T = compute_world_transforms(original)
+    joints = {j.get("name"): j for j in original.findall("joint")}
+
+    def end(joint_name: str, tag: str) -> str:
+        if joint_name not in joints:
+            raise ValueError(f"Missing expected joint: {joint_name}")
+        return joints[joint_name].find(tag).get("link")
+
+    base = end(names.right_joints_in_order[0], "parent")
+    T_base_inv = np.linalg.inv(world_T[base])
+
+    position = {base: np.zeros(3)}   # right-side link name -> centred position, base frame
+    for right_name in names.right_joints_in_order:
+        right, left = (end(n, "child") for n in (right_name, names.left_matching_joint[right_name]))
+        p = 0.5 * ((T_base_inv @ world_T[right])[:3, 3] + (T_base_inv @ world_T[left])[:3, 3])
+        p[lateral_index] = 0.0
+        position[right] = p
+
+    origins = {}
+    for right_name in names.right_joints_in_order:
+        parent, child = end(right_name, "parent"), end(right_name, "child")
+        R_parent = (T_base_inv @ world_T[parent])[:3, :3]
+        origins[right_name] = R_parent.T @ (position[child] - position[parent])
+    return origins
+
+
+def average_joint_axis_from_right_left(
     right_joint: ET.Element,
     left_joint: ET.Element,
     out_joint: ET.Element,
     lateral_index: int,
 ):
-    r_origin = right_joint.find("origin")
-    l_origin = left_joint.find("origin")
-
-    xyz_r = parse_xyz_safe(r_origin)
-    xyz_l = parse_xyz_safe(l_origin)
-
-    xyz_out = average_right_and_mirrored_left_xyz(xyz_r, xyz_l, lateral_index)
-    set_origin_xyz(out_joint, xyz_out)
-
-    # keep right-side orientation for now
-    if r_origin is not None and r_origin.get("rpy") is not None:
-        out_joint.find("origin").set("rpy", r_origin.get("rpy"))
-
-    # NEW: average right axis with mirrored left axis
+    # average right axis with mirrored left axis
     axis_r = parse_axis_safe(right_joint)
     axis_l = parse_axis_safe(left_joint)
 
@@ -589,45 +612,28 @@ def find_joint(robot: ET.Element, name: str) -> ET.Element | None:
 def matches_any(name: str, patterns: list[str]) -> bool:
     return any(re.fullmatch(pat, name) for pat in patterns)
 
-def center_femur_on_pelvis_xy(robot: ET.Element, pelvis: str = "pelvis", femur: str = "femur_c") -> None:
-    """Set x, y of the femur's parent-joint origin to the pelvis COM x, y (z kept).
+def center_femur_under_pelvis_com(robot: ET.Element, pelvis: str = "pelvis", femur: str = "femur_c") -> None:
+    """Move the femur frame, and the leg below it, forward/backward under the pelvis COM.
 
-    With the OpenSim y-up convention this moves the femur frame, and the whole leg
-    below it, to the pelvis COM in the sagittal plane.
+    Done at q = 0 in the pelvis frame (OpenSim: x forward, y up). The femur keeps
+    its height and lateral position; the hip joint centre does not move.
     """
     pelvis_link = find_link(robot, pelvis)
-    femur_link = find_link(robot, femur)
+    joint = next((j for j in robot.findall("joint") if j.find("child").get("link") == femur), None)
+    if pelvis_link is None or joint is None:
+        raise ValueError(f"Cannot centre the leg: '{pelvis}' or the parent joint of '{femur}' not found")
+    inertial = pelvis_link.find("inertial")
+    if inertial is None:
+        raise ValueError(f"Cannot centre the leg: '{pelvis}' has no inertial")
+    com = parse_xyz_safe(inertial.find("origin"))
 
-    if pelvis_link is None or femur_link is None:
-        print(f"[WARN] {pelvis} or {femur} not found")
-        return
-
-    # Find the joint that attaches femur_c to its parent
-    femur_parent_joint = None
-    for joint in robot.findall("joint"):
-        child = joint.find("child")
-        if child is not None and child.get("link") == femur:
-            femur_parent_joint = joint
-            break
-
-    if femur_parent_joint is None:
-        print(f"[WARN] No parent joint found for {femur}")
-        return
-
-    # Use the pelvis inertial origin as reference if available, otherwise [0,0,0]
-    pelvis_inertial = pelvis_link.find("inertial")
-    pelvis_origin = pelvis_inertial.find("origin") if pelvis_inertial is not None else None
-    pelvis_xyz = parse_xyz_safe(pelvis_origin)
-
-    femur_origin = femur_parent_joint.find("origin")
-    femur_xyz = parse_xyz_safe(femur_origin)
-
-    # Force femur under pelvis in x and y, keep z unchanged
-    femur_xyz[0] = pelvis_xyz[0]
-    femur_xyz[1] = pelvis_xyz[1]
-
-    set_origin_xyz(femur_parent_joint, femur_xyz)
-    print(f"[OK] Centered {femur} on {pelvis} in x,y: {femur_xyz}")
+    world_T = compute_world_transforms(robot)
+    T_pelvis_inv = np.linalg.inv(world_T[pelvis])
+    position = (T_pelvis_inv @ world_T[femur])[:3, 3]
+    position[0] = com[0]
+    T_pelvis_parent = T_pelvis_inv @ world_T[joint.find("parent").get("link")]
+    set_origin_xyz(joint, T_pelvis_parent[:3, :3].T @ (position - T_pelvis_parent[:3, 3]))
+    print(f"[OK] Placed {femur} under the {pelvis} COM, at {position} in the {pelvis} frame")
 
 
 def remove_ground_pelvis_and_world_elements(robot: ET.Element) -> None:
@@ -782,6 +788,7 @@ def create_centered_leg(
         robot.append(new_link)
 
     # 2) Create centered joints from right-side joints.
+    origins = centred_joint_origins(original, names, lateral_index)
     for right_name in names.right_joints_in_order:
         right_joint = find_joint(original, right_name)
         if right_joint is None:
@@ -791,13 +798,9 @@ def create_centered_leg(
         new_joint.set("name", names.name_map[right_name])
         rename_link_references(new_joint, names.name_map)
 
-        left_name = names.left_matching_joint.get(right_name)
-        left_joint = find_joint(original, left_name) if left_name else None
-
-        if left_joint is not None:
-            average_joint_origin_from_right_left(
-                right_joint, left_joint, new_joint, lateral_index
-            )
+        set_origin_xyz(new_joint, origins[right_name])
+        left_joint = find_joint(original, names.left_matching_joint[right_name])
+        average_joint_axis_from_right_left(right_joint, left_joint, new_joint, lateral_index)
 
         robot.append(new_joint)
 
@@ -859,7 +862,7 @@ def merge_legs(
     )
 
     if cfg.centre_femur_on_pelvis_com:
-        center_femur_on_pelvis_xy(robot, pelvis=cfg.pelvis, femur=names.centred(cfg.bodies[0]))
+        center_femur_under_pelvis_com(robot, pelvis=cfg.pelvis, femur=names.centred(cfg.bodies[0]))
 
     # Links listed in hidden_bodies keep their joints but become invisible and near-massless
     hide_bodies(robot, cfg.hidden_bodies)

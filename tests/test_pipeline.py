@@ -55,6 +55,38 @@ def test_single_leg_masses(pipeline_outputs):
     assert sum(leg.values()) == pytest.approx(sum(full.values()) - removed - hidden, rel=1e-12)
 
 
+def test_merged_leg_is_the_average_of_both_legs(opensim_model, tmp_path):
+    """Leg frames lie midway between left and right ones, and keep their orientation."""
+    pytest.importorskip("pyvista")
+    from osim2urdf import run
+    model, geometry = opensim_model
+    cfg = load_config()
+    cfg.single_leg.centre_femur_on_pelvis_com = False
+    files = run(model, tmp_path, mesh_dir=geometry, name="model", config=cfg)
+
+    def in_pelvis(path):
+        W = compute_world_transforms(ET.parse(path).getroot())
+        return {name: np.linalg.inv(W["pelvis"]) @ T for name, T in W.items()}
+
+    full, leg = in_pelvis(files["full"]), in_pelvis(files["single_leg"])
+    for body in cfg.single_leg.bodies:
+        middle = (full[f"{body}_r"][:3, 3] + full[f"{body}_l"][:3, 3]) / 2
+        np.testing.assert_allclose(leg[f"{body}_c"][:3, 3], middle, atol=1e-9, err_msg=body)
+        np.testing.assert_allclose(leg[f"{body}_c"][:3, :3], full[f"{body}_r"][:3, :3], atol=1e-9)
+
+
+def test_femur_is_under_the_pelvis_com(pipeline_outputs):
+    """Forward position of the pelvis COM, height of the hip joints, on the midline."""
+    _, files = pipeline_outputs
+    full, leg = (ET.parse(files[k]).getroot() for k in ("full", "single_leg"))
+    W_full, W_leg = compute_world_transforms(full), compute_world_transforms(leg)
+    pelvis = next(l for l in leg.findall("link") if l.get("name") == "pelvis")
+    com = origin_to_transform(pelvis.find("inertial/origin"))[:3, 3]
+    hip = (np.linalg.inv(W_full["pelvis"]) @ W_full["femur_r"])[:3, 3]
+    femur = (np.linalg.inv(W_leg["pelvis"]) @ W_leg["femur_c"])[:3, 3]
+    np.testing.assert_allclose(femur, [com[0], hip[1], 0], atol=1e-9)
+
+
 @pytest.mark.parametrize("stage", AFTER_SINGLE_LEG)
 def test_later_steps_keep_mass_com_and_inertia(pipeline_outputs, stage):
     """Re-rooting, box meshes, reduction and axis alignment must not move any mass."""

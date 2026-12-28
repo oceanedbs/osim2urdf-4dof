@@ -31,8 +31,8 @@ pip install -e ".[all]"
 ```
 
 The core needs only numpy and pyyaml. The extras add pyvista (`[meshes]`,
-needed to turn the `.vtp` meshes into boxes) and pandas (`[markers]`, for
-`--markers-csv`).
+needed to turn the `.vtp` meshes into boxes), pandas (`[markers]`, for
+`--markers-csv`) and matplotlib (`[plots]`, for `plot-com`).
 
 ## Quick start
 
@@ -100,18 +100,38 @@ do not count bodies rigidly attached to the root. In the foot-rooted models
 this is the foot (calcn, plus the toes lumped into it in the 4-DoF model,
 2.9 kg for the generic model). The `welded to root` column gives that mass.
 
+### Comparing the centre of mass
+
+```bash
+osim2urdf plot-com out/subject01_full.urdf out/subject01_single_leg.urdf \
+    out/subject01_single_leg_4dof.urdf --labels "full body" "single leg" "4-DoF" -o com.png
+```
+
+plots the whole-body COM of any number of URDFs at q = 0 as a shift from the
+first one, relative to the pelvis (top) and to the ankle (bottom; midpoint of
+both ankles for a two-leg model). All bodies are counted, including those welded
+to the root. For the generic model:
+
+![COM of the generic model after each step, relative to the pelvis and to the ankle](docs/com_position.png)
+
+Only the single-leg step moves the COM: 0.6 cm backward relative to the pelvis,
+and 0.9 cm forward relative to the ankle, from 2.3 cm to 1.5 cm
+behind it. With `centre_femur_on_pelvis_com: false` both shifts are below 0.1 mm
+(the COM is 1 mm higher, as the patellae are removed).
+
 ## Modelling choices
 
 The reduced model makes these choices (all set in the config):
 
 - **Leg centred on the pelvis COM.** `centre_femur_on_pelvis_com` (default
-  `true`) places the femur frame, and the leg below it, under the pelvis
-  centre of mass in the sagittal plane. In the Rajagopal model this puts the
-  leg 7.07 cm behind the hip joint centre and moves the whole-body COM 2.9 cm
-  backward relative to the pelvis. Set it to `false` to keep the leg under the
-  hip joint centre.
+  `true`) places the femur frame, and the leg below it, directly under
+  the pelvis centre of mass at q = 0, at the height of the hip joint centre. In
+  the Rajagopal model this puts the leg 1.4 cm behind the hip joint centre and
+  moves the whole-body COM 0.6 cm backward relative to the pelvis. Set it to
+  `false` to keep the leg under the hip joint centre.
 - **One leg for two.** The merged leg follows the right leg's structure, with
-  left/right joint origins averaged and left + right masses summed.
+  left/right joint positions averaged at q = 0 (in the pelvis frame) and
+  left + right masses summed.
 - **Removed bodies.** The patellae are removed (0.17 kg), so the model is that
   much lighter than the OpenSim model. Links listed in `hidden_bodies` (none by
   default) keep their joints but become invisible and near-massless. The

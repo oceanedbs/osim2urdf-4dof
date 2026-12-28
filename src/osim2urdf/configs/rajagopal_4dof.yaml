@@ -21,8 +21,8 @@ single_leg:
   removed_custom_joints: [patellofemoral]
   hidden_bodies: []                           # links to make invisible and near-massless (e.g. [ulna_r, ulna_l])
   foot: calcn                                 # becomes the root of the model
-  # Move the femur frame (and the leg below it) to the pelvis COM in the sagittal
-  # plane. In the Rajagopal model this puts the leg 7.07 cm behind the hip joint centre.
+  # Move the femur frame (and the leg below it) directly under the pelvis COM, at hip
+  # height. In the Rajagopal model this puts the leg 1.4 cm behind the hip joint centre.
   centre_femur_on_pelvis_com: true
 
 reduce:
